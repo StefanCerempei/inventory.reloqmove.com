@@ -24,8 +24,35 @@ export async function migrate() {
         .map((s) => s.replace(/^\s*--.*$/gm, '').trim())
         .filter(Boolean);
     for (const statement of statements) await pool.query(statement);
+    await addColumns();
     await seedAdmin();
     await seedCatalog();
+}
+
+/** Coloane adăugate după prima versiune (CREATE TABLE IF NOT EXISTS nu modifică tabelele existente). */
+async function addColumnIfMissing(table, column, definition) {
+    const [[r]] = await pool.query(
+        'SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+        [table, column]
+    );
+    if (!Number(r.n)) await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+}
+
+async function addColumns() {
+    // Linkul clientului (fără cont) și finalizarea livrării
+    await addColumnIfMissing('jobs', 'public_token', 'CHAR(32) NULL');
+    await addColumnIfMissing('jobs', 'completed_at', 'DATETIME NULL');
+    await addColumnIfMissing('jobs', 'delivery_all_received', 'TINYINT(1) NULL');
+    await addColumnIfMissing('jobs', 'delivery_any_damage', 'TINYINT(1) NULL');
+    await addColumnIfMissing('jobs', 'driver_notes', 'TEXT NULL');
+    await addColumnIfMissing('jobs', 'storage_alert_sent_at', 'DATETIME NULL');
+    const [[idx]] = await pool.query(
+        "SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jobs' AND INDEX_NAME = 'uq_jobs_token'"
+    );
+    if (!Number(idx.n)) await pool.query('ALTER TABLE jobs ADD UNIQUE KEY uq_jobs_token (public_token)');
+    // Daunele: raportate de echipă sau de client (Customer's Turn); daună sau obiect lipsă
+    await addColumnIfMissing('damage_reports', 'source', "ENUM('crew', 'customer', 'driver') NOT NULL DEFAULT 'crew'");
+    await addColumnIfMissing('damage_reports', 'kind', "ENUM('damage', 'missing') NOT NULL DEFAULT 'damage'");
 }
 
 /** Catalogul inițial, doar dacă e gol (modificările biroului nu se suprascriu). */

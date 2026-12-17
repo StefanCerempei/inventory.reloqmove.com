@@ -6,9 +6,11 @@ import { z } from 'zod';
 import { pool } from '../db.js';
 import { requireAuth, audit } from '../auth.js';
 import { loadJob, fullJob, ensureEditable, firstIssue, isOffice } from './jobs.js';
-import { STAGES, HANDOVER, DELIVERY_AGREEMENT } from '../inventory.js';
+import { STAGES, HANDOVER, STORAGE_LIMIT_DAYS } from '../inventory.js';
+import { getSettings } from '../settings.js';
+import { alertOffice, ensureToken, customerUrl, esc } from '../alerts.js';
+import { stagePdfFor } from '../documents.js';
 import { detectImage, rawImageBody, parseSignature } from '../media.js';
-import { buildBingoPdf } from '../pdf.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -18,6 +20,19 @@ const MAX_DAMAGE_PHOTOS = 3;
 
 /** Jobul + etapa cerută + dacă se poate lucra pe ea (ordinea etapelor). */
 async function loadStage(req, res) {
+    return loadStageCtx(req, res);
+}
+
+/** Contextul etapei pentru un job deja încărcat (folosit și de pagina publică). */
+export async function stageCtx(row, kind) {
+    const [stages] = await pool.query('SELECT * FROM job_stages WHERE job_id = ? ORDER BY position', [row.id]);
+    const stage = stages.find((s) => s.kind === kind);
+    if (!stage) return null;
+    const blocker = stages.filter((s) => s.position < stage.position).find((s) => s.status !== 'done');
+    return { row, stage, stages, blockedBy: blocker ? STAGES[blocker.kind] : null };
+}
+
+async function loadStageCtx(req, res) {
     const row = await loadJob(req, res);
     if (!row) return null;
     const kind = req.params.kind;
@@ -58,7 +73,7 @@ async function markStarted(stage) {
 }
 
 /** Starea completă a etapei, pentru pagina Bingo. */
-async function stageState(ctx) {
+export async function stageState(ctx) {
     const { row, stage } = ctx;
     const [job, [checks], [damages], [photos], [signoffRows]] = await Promise.all([
         fullJob(row),
@@ -99,17 +114,30 @@ async function stageState(ctx) {
         })),
         damages: damages.map((d) => ({
             id: d.id,
+            source: d.source || 'crew',
+            kind: d.kind || 'damage',
             stickerNo: d.sticker_no,
             itemName: d.item_id ? byItem.get(d.item_id)?.name || '' : '',
             description: d.description,
-            by: d.full_name || '',
+            by: d.source === 'customer' ? `${job.signatures.delivery_customer?.name || 'Customer'} (customer)` : d.full_name || '',
             at: new Date(d.created_at).toISOString(),
             photoIds: photos.filter((p) => p.damage_id === d.id).map((p) => p.id)
         })),
         signoff: so
             ? { handedName: so.handed_name, receivedName: so.received_name, missingCount: so.missing_count, signedAt: new Date(so.signed_at).toISOString() }
             : null,
-        deliveryAgreement: stage.kind === 'delivery' ? DELIVERY_AGREEMENT : null
+        deliveryAgreement:
+            stage.kind === 'delivery' ? job.signatures.delivery_customer?.agreement || (await getSettings()).deliveryAgreement : null,
+        customerTurn:
+            stage.kind === 'delivery' && job.signatures.delivery_customer
+                ? {
+                      allDelivered: job.delivery.allDelivered,
+                      anyDamage: job.delivery.anyDamage,
+                      customerName: job.signatures.delivery_customer.name,
+                      signedAt: job.signatures.delivery_customer.signedAt
+                  }
+                : null,
+        driverNotes: stage.kind === 'delivery' ? job.delivery.driverNotes : ''
     };
 }
 
@@ -272,6 +300,161 @@ router.get('/:id/damage-photos/:photoId', async (req, res) => {
     res.send(p.data);
 });
 
+// ---------- Customer's Turn (Final Delivery) ----------
+
+const customerTurnSchema = z.object({
+    allDelivered: z.boolean(),
+    anyDamage: z.boolean(),
+    reports: z
+        .array(
+            z.object({
+                stickerNo: z.coerce.number().int().min(1).max(999999).nullable().optional(),
+                kind: z.enum(['missing', 'damage']),
+                description: z.string().trim().max(1000).optional().default('')
+            })
+        )
+        .max(50)
+        .default([]),
+    customerName: z.string().trim().min(2).max(120),
+    customerSignature: z.string().max(800000),
+    accepted: z.literal(true)
+});
+
+/**
+ * Șoferul dă telefonul clientului: s-a livrat tot? au fost daune? Clientul poate trece obiecte lipsă sau deteriorate
+ * (pozele se adaugă apoi la fiecare raport), își scrie numele și semnează (Delivery – Customer).
+ */
+router.post('/:id/stages/delivery/customer-turn', async (req, res) => {
+    req.params.kind = 'delivery';
+    const ctx = await loadStage(req, res);
+    if (!ctx || !ensureStageOpen(ctx, res)) return;
+    const parsed = customerTurnSchema.safeParse(req.body);
+    if (!parsed.success)
+        return res.status(400).json({ error: firstIssue(parsed, { customerName: 'Enter your name.', accepted: 'Please confirm the statement.', reports: 'Check the reported items.' }) });
+    const d = parsed.data;
+    const img = parseSignature(d.customerSignature);
+    if (!img) return res.status(400).json({ error: 'Please sign.' });
+
+    // Fiecare raport cu sticker trebuie să fie pe inventar
+    const [items] = await pool.query('SELECT id, sticker_no FROM job_items WHERE job_id = ?', [ctx.row.id]);
+    for (const r of d.reports) {
+        if (r.stickerNo && !items.some((i) => i.sticker_no === r.stickerNo)) return res.status(400).json({ error: `#${r.stickerNo} is not on this inventory.` });
+        if (!r.stickerNo && r.description.length < 3) return res.status(400).json({ error: 'Describe the problem or enter the sticker number.' });
+    }
+    const settings = await getSettings();
+    const conn = await pool.getConnection();
+    const reportIds = [];
+    try {
+        await conn.beginTransaction();
+        await conn.query(
+            `INSERT INTO job_signatures (job_id, kind, signer_name, image, agreement, user_id, ip, user_agent)
+             VALUES (?, 'delivery_customer', ?, ?, ?, ?, ?, ?)`,
+            [ctx.row.id, d.customerName, img, settings.deliveryAgreement, req.user.id, req.ip || null, String(req.get('user-agent') || '').slice(0, 255)]
+        );
+        await conn.query('UPDATE jobs SET delivery_all_received = ?, delivery_any_damage = ? WHERE id = ?', [d.allDelivered ? 1 : 0, d.anyDamage ? 1 : 0, ctx.row.id]);
+        for (const r of d.reports) {
+            const item = r.stickerNo ? items.find((i) => i.sticker_no === r.stickerNo) : null;
+            const text = r.description || (r.kind === 'missing' ? 'Not received.' : 'Damaged.');
+            const [ins] = await conn.query(
+                `INSERT INTO damage_reports (job_id, stage_id, item_id, sticker_no, description, reported_by, source, kind)
+                 VALUES (?, ?, ?, ?, ?, ?, 'customer', ?)`,
+                [ctx.row.id, ctx.stage.id, item?.id || null, r.stickerNo || null, text, req.user.id, r.kind]
+            );
+            reportIds.push(ins.insertId);
+        }
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'The customer has already signed.' });
+        throw err;
+    } finally {
+        conn.release();
+    }
+    await markStarted(ctx.stage);
+    await audit(req.user.id, 'customer_turn', 'job', ctx.row.id, { allDelivered: d.allDelivered, anyDamage: d.anyDamage, reports: d.reports.length });
+    const [[row]] = await pool.query("SELECT j.*, DATE_FORMAT(j.move_date, '%Y-%m-%d') AS move_day FROM jobs j WHERE j.id = ?", [ctx.row.id]);
+    ctx.row = row;
+    res.json({ reportIds, state: await stageState(ctx) });
+});
+
+const finishSchema = z.object({
+    carrierName: z.string().trim().min(2).max(120),
+    carrierSignature: z.string().max(800000),
+    driverNotes: z.string().trim().max(2000).optional().default(''),
+    acceptMissing: z.boolean().optional().default(false)
+});
+
+/** Șoferul preia telefonul, poate adăuga probleme proprii, semnează (Delivery – Carrier) și închide jobul. */
+async function finishDelivery(ctx, req, res) {
+    const parsed = finishSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, { carrierName: "Enter the driver's name." }) });
+    const d = parsed.data;
+    const img = parseSignature(d.carrierSignature);
+    if (!img) return res.status(400).json({ error: 'The driver must sign.' });
+    const state = await stageState(ctx);
+    if (!state.customerTurn) return res.status(409).json({ error: "The customer's turn comes first." });
+    if (state.total === 0) return res.status(400).json({ error: 'This job has no items to verify.' });
+    if (state.missing.length && !d.acceptMissing)
+        return res.status(409).json({ error: `${state.missing.length} item(s) are not checked yet.`, missing: state.missing });
+
+    const ip = req.ip || null;
+    const ua = String(req.get('user-agent') || '').slice(0, 255);
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        const [[locked]] = await conn.query('SELECT status FROM job_stages WHERE id = ? FOR UPDATE', [ctx.stage.id]);
+        if (locked.status === 'done') {
+            await conn.rollback();
+            return res.status(409).json({ error: 'This delivery is already finished.' });
+        }
+        await conn.query(
+            `INSERT INTO job_signatures (job_id, kind, signer_name, image, agreement, user_id, ip, user_agent)
+             VALUES (?, 'delivery_carrier', ?, ?, NULL, ?, ?, ?)`,
+            [ctx.row.id, d.carrierName, img, req.user.id, ip, ua]
+        );
+        await conn.query(
+            `INSERT INTO stage_signoffs (stage_id, job_id, handed_name, handed_image, received_name, received_image, missing_count, user_id, ip, user_agent)
+             SELECT ?, ?, ?, ?, signer_name, image, ?, ?, ?, ? FROM job_signatures WHERE job_id = ? AND kind = 'delivery_customer'`,
+            [ctx.stage.id, ctx.row.id, d.carrierName, img, state.missing.length, req.user.id, ip, ua, ctx.row.id]
+        );
+        await conn.query("UPDATE job_stages SET status = 'done', started_at = COALESCE(started_at, NOW()), completed_at = NOW() WHERE id = ?", [ctx.stage.id]);
+        await conn.query("UPDATE jobs SET status = 'completed', completed_at = NOW(), driver_notes = ? WHERE id = ?", [d.driverNotes || null, ctx.row.id]);
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'This delivery is already signed.' });
+        throw err;
+    } finally {
+        conn.release();
+    }
+    await audit(req.user.id, 'job_completed', 'job', ctx.row.id, { carrier: d.carrierName, missing: state.missing });
+    await ensureToken(ctx.row.id);
+    const [[row]] = await pool.query("SELECT j.*, DATE_FORMAT(j.move_date, '%Y-%m-%d') AS move_day FROM jobs j WHERE j.id = ?", [ctx.row.id]);
+    ctx.row = row;
+    ctx.stage.status = 'done';
+    const fresh = await stageState(ctx);
+    res.json({ state: fresh });
+
+    // Alerta pentru birou (după răspuns, ca șoferul să nu aștepte emailul)
+    const damages = fresh.damages.filter((x) => x.kind === 'damage').length;
+    const missingReports = fresh.damages.filter((x) => x.kind === 'missing').length;
+    const issues = [
+        damages && `${damages} damage report${damages > 1 ? 's' : ''}`,
+        missingReports && `${missingReports} missing item report${missingReports > 1 ? 's' : ''}`,
+        fresh.signoff?.missingCount && `${fresh.signoff.missingCount} sticker(s) not verified`
+    ].filter(Boolean);
+    const pdf = await stagePdfFor(row, 'delivery').catch(() => null);
+    alertOffice({
+        subject: `${issues.length ? '⚠️ ' : ''}Job completed: #${row.request_no} ${row.customer_name}`,
+        title: `Job #${row.request_no} completed`,
+        intro: `${esc(row.customer_name)}'s delivery was signed by ${esc(fresh.customerTurn?.customerName || 'the customer')} and ${esc(d.carrierName)}.<br>${
+            issues.length ? `<strong style="color:#b42318">${esc(issues.join(' · '))}</strong>` : 'No damage or missing items reported.'
+        }${d.driverNotes ? `<br><br><em>Driver notes:</em> ${esc(d.driverNotes)}` : ''}`,
+        jobId: row.id,
+        attachments: pdf ? [{ filename: pdf.filename, content: pdf.buffer }] : undefined
+    });
+}
+
 // ---------- Închiderea etapei ----------
 
 const sig = z.string().max(800000);
@@ -293,6 +476,7 @@ const NAME_LABELS = { handedName: 'Enter who hands over the items.', receivedNam
 router.post('/:id/stages/:kind/complete', async (req, res) => {
     const ctx = await loadStage(req, res);
     if (!ctx || !ensureStageOpen(ctx, res)) return;
+    if (ctx.stage.kind === 'delivery') return finishDelivery(ctx, req, res);
     const parsed = completeSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, NAME_LABELS) });
     const d = parsed.data;
@@ -314,14 +498,6 @@ router.post('/:id/stages/:kind/complete', async (req, res) => {
         if (locked.status === 'done') {
             await conn.rollback();
             return res.status(409).json({ error: 'This stage is already closed.' });
-        }
-        if (ctx.stage.kind === 'delivery') {
-            await conn.query(
-                `INSERT INTO job_signatures (job_id, kind, signer_name, image, agreement, user_id, ip, user_agent) VALUES
-                 (?, 'delivery_carrier', ?, ?, NULL, ?, ?, ?), (?, 'delivery_customer', ?, ?, ?, ?, ?, ?)`,
-                [ctx.row.id, d.handedName, handedImg, req.user.id, ip, ua, ctx.row.id, d.receivedName, receivedImg, DELIVERY_AGREEMENT, req.user.id, ip, ua]
-            );
-            await conn.query("UPDATE jobs SET status = 'completed' WHERE id = ?", [ctx.row.id]);
         }
         await conn.query(
             `INSERT INTO stage_signoffs (stage_id, job_id, handed_name, handed_image, received_name, received_image, missing_count, user_id, ip, user_agent)
@@ -365,20 +541,13 @@ router.get('/:id/stages/:kind/signoff/:side', async (req, res) => {
 router.get('/:id/stages/:kind/bingo.pdf', async (req, res) => {
     const ctx = await loadStage(req, res);
     if (!ctx) return;
-    const state = await stageState(ctx);
-    const [[so]] = await pool.query('SELECT handed_image, received_image FROM stage_signoffs WHERE stage_id = ?', [ctx.stage.id]);
-    const [photoCounts] = await pool.query(
-        'SELECT p.damage_id, COUNT(*) AS n FROM damage_photos p JOIN damage_reports d ON d.id = p.damage_id WHERE d.stage_id = ? GROUP BY p.damage_id',
-        [ctx.stage.id]
-    );
-    const pdf = await buildBingoPdf(state, { handed: so?.handed_image, received: so?.received_image }, photoCounts);
-    const name = `RELOQ-Bingo-${String(state.job.requestNo).replace(/[^A-Za-z0-9_-]+/g, '-')}-${ctx.stage.kind}.pdf`;
+    const pdf = await stagePdfFor(ctx.row, ctx.stage.kind);
     res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`,
+        'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${pdf.filename}"`,
         'Cache-Control': 'private, no-store'
     });
-    res.send(pdf);
+    res.send(pdf.buffer);
 });
 
 // ---------- Depozit (biroul) ----------
@@ -398,7 +567,7 @@ router.get('/storage/list', async (req, res) => {
           WHERE j.status = 'open'
           ORDER BY a.completed_at`
     );
-    const { STORAGE_LIMIT_DAYS, STORAGE_ALERT_DAYS } = await import('../inventory.js');
+    const STORAGE_ALERT_DAYS = Number((await getSettings()).storageAlertDays) || 30;
     res.json({
         limitDays: STORAGE_LIMIT_DAYS,
         alertDays: STORAGE_ALERT_DAYS,

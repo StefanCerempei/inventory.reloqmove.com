@@ -20,7 +20,10 @@ import {
     round2
 } from '../inventory.js';
 import { detectImage, rawImageBody, MAX_ITEM_PHOTOS, parseSignature } from '../media.js';
-import { buildInventoryPdf } from '../pdf.js';
+import { getSettings } from '../settings.js';
+import { ensureToken, customerUrl, esc } from '../alerts.js';
+import { inventoryPdfFor, stagePdfFor } from '../documents.js';
+import { layout, sendMail, mailEnabled } from '../mailer.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -138,9 +141,9 @@ export async function itemsOf(jobId) {
 
 /** Semnăturile (fără imagine): cine, când. */
 async function signaturesOf(jobId) {
-    const [rows] = await pool.query('SELECT kind, signer_name, signed_at FROM job_signatures WHERE job_id = ?', [jobId]);
+    const [rows] = await pool.query('SELECT kind, signer_name, agreement, signed_at FROM job_signatures WHERE job_id = ?', [jobId]);
     const out = Object.fromEntries(SIGNATURE_KINDS.map((k) => [k, null]));
-    for (const r of rows) out[r.kind] = { name: r.signer_name, signedAt: new Date(r.signed_at).toISOString() };
+    for (const r of rows) out[r.kind] = { name: r.signer_name, agreement: r.agreement || null, signedAt: new Date(r.signed_at).toISOString() };
     return out;
 }
 
@@ -154,6 +157,12 @@ export async function fullJob(row) {
         items,
         signatures,
         inventoryLocked: Boolean(signatures.pickup_customer),
+        completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+        delivery: {
+            allDelivered: row.delivery_all_received === null || row.delivery_all_received === undefined ? null : Boolean(row.delivery_all_received),
+            anyDamage: row.delivery_any_damage === null || row.delivery_any_damage === undefined ? null : Boolean(row.delivery_any_damage),
+            driverNotes: row.driver_notes || ''
+        },
         materials: parseMaterials(row.materials),
         totals: totalsOf(items),
         nextSticker
@@ -219,7 +228,7 @@ router.get('/meta', async (_req, res) => {
         conditionCodes: CONDITION_CODES,
         materials: MATERIALS,
         lbsPerCf: LBS_PER_CF,
-        pickupAgreement: PICKUP_AGREEMENT,
+        pickupAgreement: (await getSettings()).pickupAgreement,
         catalog: catalog.map((c) => ({ ...c, cf: Number(c.cf) }))
     });
 });
@@ -704,7 +713,7 @@ router.post('/:id/sign-pickup', async (req, res) => {
         await conn.query(
             `INSERT INTO job_signatures (job_id, kind, signer_name, image, agreement, user_id, ip, user_agent) VALUES
              (?, 'pickup_customer', ?, ?, ?, ?, ?, ?), (?, 'pickup_carrier', ?, ?, NULL, ?, ?, ?)`,
-            [row.id, d.customerName, customerImg, PICKUP_AGREEMENT, req.user.id, ip, ua, row.id, d.carrierName, carrierImg, req.user.id, ip, ua]
+            [row.id, d.customerName, customerImg, (await getSettings()).pickupAgreement, req.user.id, ip, ua, row.id, d.carrierName, carrierImg, req.user.id, ip, ua]
         );
         await conn.query(
             "UPDATE job_stages SET status = 'done', started_at = COALESCE(started_at, NOW()), completed_at = NOW() WHERE job_id = ? AND kind = 'pickup'",
@@ -737,17 +746,68 @@ router.get('/:id/signatures/:kind', async (req, res) => {
 router.get('/:id/inventory.pdf', async (req, res) => {
     const row = await loadJob(req, res);
     if (!row) return;
-    const job = await fullJob(row);
-    const [sigRows] = await pool.query('SELECT kind, image FROM job_signatures WHERE job_id = ?', [row.id]);
-    const images = Object.fromEntries(sigRows.map((r) => [r.kind, r.image]));
-    const pdf = await buildInventoryPdf(job, images);
-    const name = `RELOQ-Inventory-${String(job.requestNo).replace(/[^A-Za-z0-9_-]+/g, '-')}.pdf`;
+    const pdf = await inventoryPdfFor(row);
     res.set({
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`,
+        'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${pdf.filename}"`,
         'Cache-Control': 'private, no-store'
     });
-    res.send(pdf);
+    res.send(pdf.buffer);
+});
+
+// ---------- Linkul clientului ----------
+
+/** Adresa paginii clientului (fără cont). */
+router.get('/:id/customer-link', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    res.json({ url: customerUrl(await ensureToken(row.id)), email: row.customer_email || '', phone: formatPhone(row.customer_phone) || '' });
+});
+
+/**
+ * Trimite clientului linkul, la cerere: pe email (cu PDF-urile atașate) sau prin SMS din telefonul șoferului
+ * (aplicația deschide Mesajele cu textul gata scris; aici doar se notează în istoric).
+ */
+router.post('/:id/send-link', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    const channel = req.body?.channel;
+    if (!['email', 'sms'].includes(channel)) return res.status(400).json({ error: 'Choose email or SMS.' });
+    const url = customerUrl(await ensureToken(row.id));
+    if (channel === 'sms') {
+        await audit(req.user.id, 'link_sent_sms', 'job', row.id);
+        return res.json({ ok: true });
+    }
+    const email = String(req.body?.email || row.customer_email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email for the customer.' });
+    if (!mailEnabled) return res.status(503).json({ error: 'Email is not set up yet. Send the link by SMS instead.' });
+    const delivered = row.status === 'completed';
+    const attachments = [];
+    const inv = await inventoryPdfFor(row);
+    attachments.push({ filename: inv.filename, content: inv.buffer });
+    if (delivered) {
+        const rep = await stagePdfFor(row, 'delivery');
+        if (rep) attachments.push({ filename: rep.filename, content: rep.buffer });
+    }
+    const first = esc(row.customer_name.split(' ')[0]);
+    const ok = await sendMail({
+        to: email,
+        subject: delivered ? `Your RELOQ delivery report · Request #${row.request_no}` : `Your RELOQ moving inventory · Request #${row.request_no}`,
+        html: layout({
+            title: delivered ? 'Your delivery report' : 'Your moving inventory',
+            intro: delivered
+                ? `Hi ${first}, thank you for moving with RELOQ. Your delivery report and inventory are attached. You can also see them online, and tell us how we did.`
+                : `Hi ${first}, here is the inventory of your items, signed at pickup. Keep it until delivery: every sticker will be checked again when your items arrive.`,
+            buttonUrl: url,
+            buttonText: delivered ? 'View report & leave feedback' : 'View your inventory',
+            footer: 'Questions? Call RELOQ at (508) 816-7230.'
+        }),
+        attachments
+    });
+    if (!ok) return res.status(502).json({ error: 'The email could not be sent. Try again or send it by SMS.' });
+    if (!row.customer_email) await pool.query('UPDATE jobs SET customer_email = ? WHERE id = ?', [email, row.id]);
+    await audit(req.user.id, 'link_sent_email', 'job', row.id, { email });
+    res.json({ ok: true });
 });
 
 export default router;

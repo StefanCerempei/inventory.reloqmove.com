@@ -4,6 +4,8 @@ import { api, bingoPdfUrl, damagePhotoUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import QrScanner, { stickerFromQr } from '../components/QrScanner';
 import SignaturePad from '../components/SignaturePad';
+import DeliveryFinish from '../components/DeliveryFinish';
+import SendLink from '../components/SendLink';
 import { compressImage } from '../utils/photos';
 import '../styles/Jobs.css';
 import '../styles/Stage.css';
@@ -439,13 +441,19 @@ const StagePage = () => {
             </div>
 
             {open &&
-                (showClose || complete ? (
-                    <CloseStage state={state} onClosed={setState} />
+                (showClose || complete || state.customerTurn ? (
+                    kind === 'delivery' ? (
+                        <DeliveryFinish state={state} onDone={setState} />
+                    ) : (
+                        <CloseStage state={state} onClosed={setState} />
+                    )
                 ) : (
                     <button type="button" className="btn ghost block" onClick={() => setShowClose(true)}>
-                        {kind === 'delivery' ? 'Finish delivery' : 'Close this stage'} with items missing…
+                        {kind === 'delivery' ? "Customer's turn" : 'Close this stage'} with items not checked…
                     </button>
                 ))}
+
+            {done && kind === 'delivery' && <SendLink job={job} delivered />}
 
             {damageOpen && (
                 <DamageSheet

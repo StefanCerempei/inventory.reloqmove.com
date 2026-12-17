@@ -13,6 +13,10 @@ import StoragePage from './pages/StoragePage';
 import OfficeDashboard from './pages/OfficeDashboard';
 import TeamPage from './pages/TeamPage';
 import ProfilePage from './pages/ProfilePage';
+import CustomerPage from './pages/CustomerPage';
+import ReportsPage from './pages/ReportsPage';
+import CatalogPage from './pages/CatalogPage';
+import SettingsPage from './pages/SettingsPage';
 import './App.css';
 
 /** Pagină protejată: doar pentru rolurile date; altfel la login / la pagina rolului. */
@@ -40,6 +44,7 @@ const App = () => (
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/c/:token" element={<CustomerPage />} />
 
                 <Route path="/jobs" element={<Protected><JobsPage /></Protected>} />
                 <Route path="/jobs/new" element={<Protected><JobFormPage /></Protected>} />
@@ -52,6 +57,9 @@ const App = () => (
                 <Route path="/office" element={<Protected roles={OFFICE}><OfficeDashboard /></Protected>} />
                 <Route path="/office/team" element={<Protected roles={OFFICE}><TeamPage /></Protected>} />
                 <Route path="/office/storage" element={<Protected roles={OFFICE}><StoragePage /></Protected>} />
+                <Route path="/office/reports" element={<Protected roles={OFFICE}><ReportsPage /></Protected>} />
+                <Route path="/office/catalog" element={<Protected roles={OFFICE}><CatalogPage /></Protected>} />
+                <Route path="/office/settings" element={<Protected roles={['admin']}><SettingsPage /></Protected>} />
 
                 <Route path="*" element={<Home />} />
             </Routes>

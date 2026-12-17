@@ -15,6 +15,10 @@ import authRoutes from './src/routes/auth.js';
 import teamRoutes from './src/routes/team.js';
 import jobRoutes from './src/routes/jobs.js';
 import stageRoutes from './src/routes/stages.js';
+import publicRoutes from './src/routes/public.js';
+import settingsRoutes from './src/routes/settings.js';
+import reportRoutes from './src/routes/reports.js';
+import { startStorageAlerts } from './src/storageAlerts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../frontend-client/dist');
@@ -73,6 +77,9 @@ app.use('/api', (_req, res, next) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/team', teamRoutes);
+app.use('/api/public', publicRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api', settingsRoutes);
 app.use('/api/jobs', stageRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
@@ -106,6 +113,7 @@ async function start() {
         try {
             await migrate();
             console.log('[inventory] Baza de date este pregătită.');
+            startStorageAlerts();
         } catch (err) {
             console.error(`[inventory] Migrarea bazei de date a eșuat (${err.code || err.message}).`);
         }

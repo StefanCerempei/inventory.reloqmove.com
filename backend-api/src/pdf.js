@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
 import { CONDITION_CODES, MATERIALS, MOVE_TYPES, SERVICE_TYPES, SIGNATURE_LABELS, PICKUP_AGREEMENT, LBS_PER_CF } from './inventory.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,30 @@ const fmtDay = (ymd) => {
 // Fonturile standard ale PDF-ului nu au toate simbolurile
 const clean = (v) => String(v ?? '').replace(/[→]/g, '->').replace(/[−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
 const num = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString('en-US');
+
+/** Codul QR (PNG) spre pagina online a clientului. */
+async function qrPng(url) {
+    if (!url) return null;
+    try {
+        return await QRCode.toBuffer(url, { margin: 1, width: 220, errorCorrectionLevel: 'M' });
+    } catch {
+        return null;
+    }
+}
+
+/** Blocul „View online”: codul QR și adresa paginii clientului. */
+function onlineBlock(doc, { L, W, ensure }, qr, url, text) {
+    if (!qr) return;
+    ensure(86);
+    doc.moveDown(1.2);
+    const y = doc.y;
+    doc.roundedRect(L, y, W, 76, 4).lineWidth(0.8).strokeColor(LINE).stroke();
+    doc.image(qr, L + 10, y + 8, { width: 60 });
+    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9.5).text('View online', L + 84, y + 16, { width: W - 100 });
+    doc.fillColor(GRAY).font('Helvetica').fontSize(8.5).text(text, L + 84, doc.y + 2, { width: W - 100 });
+    doc.fillColor('#1D4ED8').fontSize(8).text(url, L + 84, doc.y + 3, { width: W - 100, link: url, underline: false });
+    doc.y = y + 76;
+}
 
 /** Documentul comun: antetul RELOQ (fără adresă), titlul și numerele jobului. Subsolul se pune la final (finish). */
 function openDoc(job, title) {
@@ -105,7 +130,8 @@ function openDoc(job, title) {
 }
 
 /** Construiește PDF-ul de inventar (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
-export function buildInventoryPdf(job, images = {}) {
+export async function buildInventoryPdf(job, images = {}, { url, agreement } = {}) {
+    const qr = await qrPng(url);
     const { doc, L, W, bottom, ensure, section, finish } = openDoc(job, 'Household Goods Inventory');
 
     // ---------- Datele jobului (2 coloane) ----------
@@ -249,7 +275,8 @@ export function buildInventoryPdf(job, images = {}) {
 
     // ---------- Acord și semnături ----------
     section('Customer agreement at pickup');
-    doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(PICKUP_AGREEMENT, L, doc.y, { width: W, lineGap: 2 });
+    const agreed = job.signatures.pickup_customer?.agreement || agreement || PICKUP_AGREEMENT;
+    doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(clean(agreed), L, doc.y, { width: W, lineGap: 2 });
 
     const boxH = 92;
     ensure(boxH * 2 + 60); // titlul secțiunii rămâne pe aceeași pagină cu semnăturile
@@ -281,6 +308,8 @@ export function buildInventoryPdf(job, images = {}) {
     sigBox('delivery_carrier', L + sigW + 16, y);
     doc.y = y + boxH;
 
+    onlineBlock(doc, { L, W, ensure }, qr, url, 'Scan the code to see this inventory and download its PDF on your phone.');
+
     return finish();
 }
 
@@ -288,9 +317,11 @@ export function buildInventoryPdf(job, images = {}) {
  * PDF-ul Bingo al unei etape: numerele stickerelor (cele verificate tăiate), confirmarea verificării,
  * stickerele lipsă, tabelul daunelor și cele două semnături (cine predă / cine primește).
  */
-export function buildBingoPdf(state, sigImages = {}, photoCounts = []) {
+export async function buildBingoPdf(state, sigImages = {}, photoCounts = [], { url } = {}) {
     const { job, stage } = state;
-    const { doc, L, W, ensure, section, finish } = openDoc(job, `Bingo Verification · ${stage.label}`);
+    const qr = await qrPng(url);
+    const delivery = stage.kind === 'delivery';
+    const { doc, L, W, ensure, section, finish } = openDoc(job, delivery ? 'Delivery Report' : `Bingo Verification · ${stage.label}`);
 
     const info = [
         ['Customer', job.customerName],
@@ -298,11 +329,19 @@ export function buildBingoPdf(state, sigImages = {}, photoCounts = []) {
         ['Status', stage.status === 'done' ? `Closed ${fmtDateTime(stage.completedAt)}` : stage.status === 'in_progress' ? 'In progress' : 'Not started'],
         ['Verified', `${state.checkedCount} of ${state.total} items`]
     ];
+    const infoY = doc.y;
+    const valueW = W - 84 - (qr ? 90 : 0);
     for (const [k, v] of info) {
         const y = doc.y;
         doc.fillColor(GRAY).font('Helvetica').fontSize(8.5).text(k, L, y, { width: 82 });
-        doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(v), L + 84, y, { width: W - 84 });
+        doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(v), L + 84, y, { width: valueW });
         doc.y = Math.max(doc.y, y + 11) + 3;
+    }
+    if (qr) {
+        // Codul QR spre pagina clientului, lângă datele jobului
+        doc.image(qr, L + W - 62, infoY - 4, { width: 62, link: url });
+        doc.fillColor(GRAY).font('Helvetica').fontSize(7).text('Scan: report & feedback', L + W - 92, infoY + 60, { width: 92, align: 'right' });
+        doc.y = Math.max(doc.y, infoY + 70);
     }
 
     // Rezultatul verificării
@@ -353,17 +392,17 @@ export function buildBingoPdf(state, sigImages = {}, photoCounts = []) {
     doc.fillColor(GRAY).font('Helvetica').fontSize(7.5).text('Crossed out = verified at this stage. Red = not verified.', L, doc.y + 2, { width: W });
 
     // Daune
-    section('Damage report');
-    if (!state.damages.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text('No damage reported at this stage.', L, doc.y);
+    section(delivery ? 'Damage and missing items' : 'Damage report');
+    if (!state.damages.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text(delivery ? 'No damage or missing items reported.' : 'No damage reported at this stage.', L, doc.y);
     else {
         const photosOf = (id) => Number(photoCounts.find((p) => p.damage_id === id)?.n || 0);
         for (const d of state.damages) {
             doc.font('Helvetica').fontSize(8.5);
-            const head = `${d.stickerNo ? `#${d.stickerNo} ${d.itemName}` : 'General'}`;
+            const head = `${d.kind === 'missing' ? 'MISSING ' : ''}${d.stickerNo ? `#${d.stickerNo} ${d.itemName}` : 'General'}${d.source === 'customer' ? ' (customer)' : ''}`;
             const h = doc.heightOfString(clean(d.description), { width: W - 150 }) + 22;
             ensure(h + 4);
             const y = doc.y;
-            doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(clean(head), L, y, { width: 140 });
+            doc.fillColor(d.kind === 'missing' ? '#B42318' : NAVY).font('Helvetica-Bold').fontSize(8.5).text(clean(head), L, y, { width: 140 });
             doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(clean(d.description), L + 150, y, { width: W - 150 });
             const p = photosOf(d.id);
             doc.fillColor(GRAY).fontSize(7.5).text(`${clean(d.by)} · ${fmtDateTime(d.at)}${p ? ` · ${p} photo${p > 1 ? 's' : ''}` : ''}`, L + 150, doc.y + 2, { width: W - 150 });
@@ -372,8 +411,28 @@ export function buildBingoPdf(state, sigImages = {}, photoCounts = []) {
         }
     }
 
+    // Customer's Turn (doar la livrare)
+    if (delivery && state.customerTurn) {
+        const ct = state.customerTurn;
+        section("Customer's turn");
+        const yn = (v) => (v === null || v === undefined ? '—' : v ? 'Yes' : 'No');
+        for (const [k, v] of [
+            ['Was everything delivered?', yn(ct.allDelivered)],
+            ['Any damage?', yn(ct.anyDamage)],
+            ['Answered by', `${ct.customerName} · ${fmtDateTime(ct.signedAt)}`]
+        ]) {
+            const y = doc.y;
+            doc.fillColor(GRAY).font('Helvetica').fontSize(8.5).text(k, L, y, { width: 150 });
+            doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(v), L + 150, y, { width: W - 150 });
+            doc.y = Math.max(doc.y, y + 11) + 3;
+        }
+    }
+    if (delivery && state.driverNotes) {
+        section('Driver notes');
+        doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(clean(state.driverNotes), L, doc.y, { width: W, lineGap: 2 });
+    }
+
     // Semnături
-    const delivery = stage.kind === 'delivery';
     const labels = delivery
         ? { handed: 'Delivery – Carrier', received: 'Delivery – Customer' }
         : { handed: stage.handover.handed, received: stage.handover.received };

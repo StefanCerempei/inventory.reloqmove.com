@@ -51,6 +51,7 @@ a.photo-thumb { display: block; }
 
 /* Etapele pe pagina jobului */
 .stage-link { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-decoration: none; color: inherit; }
+.stage-link > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
 .stage-link .go { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .stage-link.locked .go { color: var(--muted); }
 
@@ -65,3 +66,17 @@ a.photo-thumb { display: block; }
 .storage-days span { color: var(--muted); font-size: 13px; }
 .storage-row.soon .storage-days span { color: #fcd34d; }
 .storage-row.overdue .storage-days span { color: var(--danger); }
+
+/* Customer's Turn */
+.customer-turn { border-color: var(--accent-ring); }
+.turn-kicker { margin: 0 0 4px; color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.turn-kicker.driver { color: var(--go); }
+.reports { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.report-row { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.report-row.missing { border-color: rgba(255, 138, 128, 0.4); }
+.report-row.damage { border-color: rgba(251, 191, 36, 0.4); }
+.report-top { display: flex; justify-content: space-between; gap: 10px; }
+.turn-summary { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--surface); color: var(--text-2); font-size: 14px; }
+.send-link .row { margin-top: 12px; }
+.send-link .form-success, .send-link .form-error { margin: 12px 0 0; }
+.send-link h2 { margin-bottom: 4px; }

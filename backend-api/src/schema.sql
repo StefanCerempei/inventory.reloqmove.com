@@ -216,3 +216,22 @@ CREATE TABLE IF NOT EXISTS stage_signoffs (
     signed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_stage_signoffs_stage FOREIGN KEY (stage_id) REFERENCES job_stages (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Setările biroului (linkuri de recenzie, emailuri pentru alerte, valabilitatea linkurilor)
+CREATE TABLE IF NOT EXISTS settings (
+    k VARCHAR(60) NOT NULL PRIMARY KEY,
+    v TEXT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feedback-ul clientului după livrare: Good / Not good, cu mesaj privat către birou
+CREATE TABLE IF NOT EXISTS job_feedback (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    rating ENUM('good', 'bad') NOT NULL,
+    message TEXT NULL,
+    ip VARCHAR(64) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_feedback_job (job_id),
+    CONSTRAINT fk_feedback_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

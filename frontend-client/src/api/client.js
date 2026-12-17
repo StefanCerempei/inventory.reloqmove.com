@@ -73,8 +73,24 @@ export const api = {
     deleteDamage: (id, kind, damageId) => request(`/jobs/${id}/stages/${kind}/damages/${damageId}`, { method: 'DELETE' }),
     addDamagePhoto: (id, kind, damageId, blob) => uploadImage(`/jobs/${id}/stages/${kind}/damages/${damageId}/photos`, blob),
     completeStage: (id, kind, data) => request(`/jobs/${id}/stages/${kind}/complete`, { method: 'POST', body: data }),
-    storage: () => request('/jobs/storage/list')
+    storage: () => request('/jobs/storage/list'),
+    customerTurn: (id, data) => request(`/jobs/${id}/stages/delivery/customer-turn`, { method: 'POST', body: data }),
+    customerLink: (id) => request(`/jobs/${id}/customer-link`),
+    sendLink: (id, channel, email) => request(`/jobs/${id}/send-link`, { method: 'POST', body: { channel, email } }),
+
+    settings: () => request('/settings'),
+    saveSettings: (data) => request('/settings', { method: 'PUT', body: data }),
+    catalog: () => request('/catalog'),
+    addCatalogItem: (data) => request('/catalog', { method: 'POST', body: data }),
+    updateCatalogItem: (id, data) => request(`/catalog/${id}`, { method: 'PUT', body: data }),
+    reportSummary: (year) => request(`/reports/summary?year=${year}`),
+
+    publicJob: (token) => request(`/public/${token}`),
+    publicFeedback: (token, rating, message) => request(`/public/${token}/feedback`, { method: 'POST', body: { rating, message } })
 };
+
+export const jobsCsvUrl = (from, to) => `/api/reports/jobs.csv?from=${from}&to=${to}`;
+export const publicPdfUrl = (token, kind) => `/api/public/${token}/${kind}.pdf`;
 
 export const damagePhotoUrl = (jobId, photoId) => `/api/jobs/${jobId}/damage-photos/${photoId}`;
 export const bingoPdfUrl = (jobId, kind) => `/api/jobs/${jobId}/stages/${kind}/bingo.pdf`;

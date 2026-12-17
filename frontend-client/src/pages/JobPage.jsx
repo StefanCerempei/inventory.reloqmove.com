@@ -4,6 +4,7 @@ import { api, pdfUrl } from '../api/client';
 import { fmtCf, fmtDay, fmtLbs, labelOf, STAGE_STATUS, useMeta, WRAPS } from '../lib/jobs';
 import ItemSheet from '../components/ItemSheet';
 import MaterialsCard from '../components/MaterialsCard';
+import SendLink from '../components/SendLink';
 import '../styles/Jobs.css';
 import '../styles/Stage.css';
 
@@ -156,6 +157,8 @@ const JobPage = () => {
                     </div>
                 )}
 
+            {signed && !locked && <SendLink job={job} delivered={job.status === 'completed'} />}
+
             <div className="job-layout">
                 <div className="job-main">
                     <div className="totals">
@@ -214,8 +217,11 @@ const JobPage = () => {
                                                 </span>
                                             </span>
                                             {i.photoIds.length > 0 && (
-                                                <span className="item-photos" title={`${i.photoIds.length} photo(s)`}>
-                                                    {i.photoIds.length} 📷
+                                                <span className="item-photos" title={`${i.photoIds.length} photo(s)`} aria-label={`${i.photoIds.length} photo(s)`}>
+                                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path d="M4 8h3l2-2.5h6L17 8h3v11H4V8zm8 9a4 4 0 100-8 4 4 0 000 8z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                                                    </svg>
+                                                    {i.photoIds.length}
                                                 </span>
                                             )}
                                             <span className="item-cf">{i.voided ? 'Void' : `${fmtCf(i.cf)} CF`}</span>

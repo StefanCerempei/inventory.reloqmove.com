@@ -32,10 +32,10 @@ ${footer ? `<p style="font-size:13px;line-height:1.55;color:#6b7280;margin:0">${
 </div><p style="font-size:12px;color:#9ca3af;text-align:center;margin:16px 0 0">RELOQ Moving Services LLC · reloqmove.com</p></div></body></html>`;
 }
 
-export async function sendMail({ to, subject, html, text }) {
-    if (!transporter || !to) return false;
+export async function sendMail({ to, subject, html, text, attachments, replyTo }) {
+    if (!transporter || !to || (Array.isArray(to) && !to.length)) return false;
     try {
-        await transporter.sendMail({ from: from(), to, subject, html, text });
+        await transporter.sendMail({ from: from(), to, subject, html, text, attachments, replyTo });
         return true;
     } catch (err) {
         console.error(`[inventory] Emailul nu a putut fi trimis (${err.code || err.message})`);
