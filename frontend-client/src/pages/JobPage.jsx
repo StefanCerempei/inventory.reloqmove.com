@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, pdfUrl } from '../api/client';
 import { fmtCf, fmtDay, fmtLbs, labelOf, STAGE_STATUS, useMeta, WRAPS } from '../lib/jobs';
 import ItemSheet from '../components/ItemSheet';
+import { ScanSticker } from '../components/QrScanner';
 import MaterialsCard from '../components/MaterialsCard';
 import SendLink from '../components/SendLink';
 import '../styles/Jobs.css';
@@ -18,6 +19,7 @@ const JobPage = () => {
     const [canManage, setCanManage] = useState(false);
     const [error, setError] = useState('');
     const [sheet, setSheet] = useState(null);
+    const [scan, setScan] = useState(false);
     const [q, setQ] = useState('');
     const [showVoided, setShowVoided] = useState(true);
 
@@ -31,6 +33,7 @@ const JobPage = () => {
     }, [id]);
 
     const closeSheet = useCallback(() => setSheet(null), []);
+    const closeScan = useCallback(() => setScan(false), []);
 
     const items = useMemo(() => {
         if (!job) return [];
@@ -46,6 +49,17 @@ const JobPage = () => {
     const signed = job.inventoryLocked; // inventarul de la preluare e semnat: doar vizualizare
     const readOnly = locked || signed;
     const nextStage = job.stages.find((s) => s.kind !== 'pickup' && s.status !== 'done');
+    const qr = job.stickerType === 'qr';
+    // Sticker scanat: obiect nou cu acel număr, sau deschidem obiectul care îl are deja.
+    const onScanned = (n) => {
+        setScan(false);
+        const existing = job.items.find((i) => i.stickerNo === n);
+        if (existing) {
+            setSheet({ type: 'edit', item: existing, note: `Sticker #${n} is already on this job.` });
+        } else {
+            setSheet({ type: 'new', stickerNo: n });
+        }
+    };
 
     const saveItem = async (data, addNext, photos = []) => {
         let res = sheet.type === 'edit' ? await api.updateItem(job.id, sheet.item.id, data) : await api.addItem(job.id, data);
@@ -180,9 +194,16 @@ const JobPage = () => {
                         <div className="card-head">
                             <h2>Inventory</h2>
                             {!readOnly && (
-                                <button type="button" className="btn primary small" onClick={() => setSheet({ type: 'new' })}>
-                                    + Add item
-                                </button>
+                                <div className="row">
+                                    {qr && (
+                                        <button type="button" className="btn primary small" onClick={() => setScan(true)}>
+                                            Scan sticker
+                                        </button>
+                                    )}
+                                    <button type="button" className={`btn small ${qr ? 'ghost' : 'primary'}`} onClick={() => setSheet({ type: 'new' })}>
+                                        + Add item
+                                    </button>
+                                </div>
                             )}
                         </div>
                         {job.items.length > 0 && (
@@ -199,8 +220,9 @@ const JobPage = () => {
                             <div className="empty">
                                 <strong>No items yet</strong>
                                 <span>
-                                    Stickers start at #{job.stickerStart}
+                                    {qr ? 'QR stickers' : `Stickers start at #${job.stickerStart}`}
                                     {job.stickerColor ? ` (${job.stickerColor})` : ''}.
+                                    {qr && !readOnly ? ' Tap “Scan sticker” for the first item.' : ''}
                                 </span>
                             </div>
                         ) : (
@@ -339,11 +361,12 @@ const JobPage = () => {
                 </aside>
             </div>
 
-            {!readOnly && !sheet && (
-                <button type="button" className="fab" onClick={() => setSheet({ type: 'new' })}>
-                    + Add item
+            {!readOnly && !sheet && !scan && (
+                <button type="button" className="fab" onClick={() => (qr ? setScan(true) : setSheet({ type: 'new' }))}>
+                    {qr ? 'Scan sticker' : '+ Add item'}
                 </button>
             )}
+            {scan && <ScanSticker title="Scan sticker to add an item" onSticker={onScanned} onClose={closeScan} />}
 
             {sheet && (
                 <ItemSheet
@@ -356,6 +379,7 @@ const JobPage = () => {
                     onAddPhoto={addPhoto}
                     onDeletePhoto={deletePhoto}
                     nextSticker={job.nextSticker}
+                    qr={qr}
                     onSave={saveItem}
                     onVoid={voidItem}
                     onDuplicate={(item) => setSheet({ type: 'copy', item })}

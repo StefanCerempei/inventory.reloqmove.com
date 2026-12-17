@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { WRAPS } from '../lib/jobs';
 import { photoUrl } from '../api/client';
 import { compressImage } from '../utils/photos';
+import { ScanSticker } from './QrScanner';
 
 const MAX_PHOTOS = 3;
 
@@ -38,15 +39,16 @@ const fromItem = (item, stickerNo) => ({
  * Pozele: la un obiect existent se încarcă imediat; la unul nou se încarcă după salvare.
  * readOnly: inventarul e semnat — doar vizualizare (inclusiv pozele).
  */
-const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, onSave, onVoid, onDuplicate, onAddPhoto, onDeletePhoto, onClose }) => {
+const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], readOnly, onSave, onVoid, onDuplicate, onAddPhoto, onDeletePhoto, onClose }) => {
     const editing = mode.type === 'edit';
     const [pending, setPending] = useState([]); // poze alese pentru un obiect nou: { id, blob, url }
     const [photoBusy, setPhotoBusy] = useState(false);
     const fileRef = useRef(null);
     useEffect(() => () => pending.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
     const [f, setF] = useState(() =>
-        mode.type === 'edit' ? fromItem(mode.item) : mode.type === 'copy' ? fromItem(mode.item, nextSticker) : blank(nextSticker)
+        mode.type === 'edit' ? fromItem(mode.item) : mode.type === 'copy' ? fromItem(mode.item, nextSticker) : blank(mode.stickerNo ?? nextSticker)
     );
+    const [scanning, setScanning] = useState(false);
     const [showList, setShowList] = useState(false);
     const [showLegend, setShowLegend] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, on
 
     useEffect(() => {
         if (!editing && !readOnly) nameRef.current?.focus();
-        const onKey = (e) => e.key === 'Escape' && onClose();
+        const onKey = (e) => e.key === 'Escape' && !document.querySelector('.scan-sheet') && onClose();
         window.addEventListener('keydown', onKey);
         document.body.style.overflow = 'hidden';
         return () => {
@@ -91,9 +93,15 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, on
             if (addNext) {
                 pending.forEach((p) => URL.revokeObjectURL(p.url));
                 setPending([]);
-                setF(blank(Number(f.stickerNo) + 1));
                 setBusy(false);
-                nameRef.current?.focus();
+                if (qr) {
+                    // Stickerele QR nu sunt neapărat în ordine: scanăm următorul.
+                    setF(blank(''));
+                    setScanning(true);
+                } else {
+                    setF(blank(Number(f.stickerNo) + 1));
+                    nameRef.current?.focus();
+                }
             }
         } catch (err) {
             setError(err.message);
@@ -138,6 +146,7 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, on
     const title = readOnly ? `Sticker #${mode.item.stickerNo}` : editing ? `Sticker #${mode.item.stickerNo}` : mode.type === 'copy' ? 'Duplicate item' : 'Add item';
 
     return (
+        <>
         <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
             <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
                 <div className="sheet-head">
@@ -155,11 +164,21 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, on
                     }}
                     noValidate
                 >
+                    {mode.note && <p className="notice">{mode.note}</p>}
                     <fieldset className="plain" disabled={readOnly}>
                     <div className="item-top">
                         <label className="field sticker-field">
                             <span>Sticker #</span>
-                            <input type="number" inputMode="numeric" min="1" value={f.stickerNo} onChange={(e) => set('stickerNo', e.target.value)} />
+                            <span className="sticker-input">
+                                <input type="number" inputMode="numeric" min="1" value={f.stickerNo} onChange={(e) => set('stickerNo', e.target.value)} />
+                                {qr && !readOnly && !editing && (
+                                    <button type="button" className="scan-btn" aria-label="Scan sticker QR" onClick={() => setScanning(true)}>
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                                            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" />
+                                        </svg>
+                                    </button>
+                                )}
+                            </span>
                         </label>
                         <div className="field item-name">
                             <label htmlFor="item-name">Item</label>
@@ -321,6 +340,18 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, on
                 </form>
             </div>
         </div>
+        {scanning && (
+            <ScanSticker
+                title={editing ? 'Scan sticker' : 'Scan the next sticker'}
+                onSticker={(n) => {
+                    set('stickerNo', String(n));
+                    setScanning(false);
+                    setTimeout(() => nameRef.current?.focus(), 50);
+                }}
+                onClose={() => setScanning(false)}
+            />
+        )}
+        </>
     );
 };
 

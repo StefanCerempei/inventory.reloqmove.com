@@ -183,3 +183,12 @@ fieldset.plain:disabled { opacity: 0.85; }
 .item-photos { display: inline-flex; align-items: center; gap: 3px; }
 .item-photos svg { width: 15px; height: 15px; }
 html, body { overflow-x: hidden; }
+
+/* Stickere QR: scanare la adăugare */
+.sticker-input { display: flex; gap: 6px; }
+.sticker-input input { flex: 1; min-width: 0; }
+.scan-btn { display: grid; flex: none; place-items: center; width: 46px; min-height: 46px; border: 1px solid var(--accent-ring, var(--accent)); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.scan-backdrop { z-index: 60; }
+.scan-sheet .sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.scan-main { min-height: 56px; font-size: 17px; }
+.fallback-label { margin: 4px 0 0; }

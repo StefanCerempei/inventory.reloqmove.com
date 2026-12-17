@@ -148,7 +148,7 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement } = {
         ['Service', labelOf(SERVICE_TYPES, job.serviceType)],
         ['Move type', labelOf(MOVE_TYPES, job.moveType)],
         ['Storage in Transit', job.storageInTransit ? 'Yes' : 'No'],
-        ['Stickers', `${job.stickerColor || 'Any color'}, from #${job.stickerStart}`],
+        ['Stickers', `${job.stickerType === 'qr' ? 'QR, ' : ''}${job.stickerColor || 'Any color'}, from #${job.stickerStart}`],
         ['Crew lead', lead ? lead.fullName : '—']
     ];
     const colW = (W - 20) / 2;

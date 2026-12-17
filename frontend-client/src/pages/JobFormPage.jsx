@@ -20,6 +20,7 @@ const EMPTY = {
     storageInTransit: null,
     stickerColor: '',
     stickerStart: '1',
+    stickerType: 'qr',
     officeNotes: ''
 };
 
@@ -120,6 +121,20 @@ const JobFormPage = () => {
             <form className="form job-form" onSubmit={submit} noValidate>
                 <div className="card form">
                     <h2>Job numbers</h2>
+                    <Choice
+                        label="Stickers"
+                        options={[
+                            { key: 'qr', label: 'QR stickers' },
+                            { key: 'plain', label: 'Number only' }
+                        ]}
+                        value={form.stickerType}
+                        onChange={set('stickerType')}
+                        hint={
+                            form.stickerType === 'qr'
+                                ? 'Scan each sticker to add items and at every check. The number can still be typed if the camera fails.'
+                                : 'Type the sticker number when adding items and at every check.'
+                        }
+                    />
                     <div className="grid-2">
                         <label className="field">
                             <span>Request #</span>
@@ -138,10 +153,12 @@ const JobFormPage = () => {
                                 ))}
                             </datalist>
                         </label>
+{form.stickerType !== 'qr' && (
                         <label className="field">
                             <span>First sticker #</span>
                             <input type="number" inputMode="numeric" min="1" value={form.stickerStart} onChange={set('stickerStart')} />
                         </label>
+                        )}
                     </div>
                 </div>
 

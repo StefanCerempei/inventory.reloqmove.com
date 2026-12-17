@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * Scanner QR cu camera din spate a telefonului. Citește codul din cadrele video (jsQR, încărcat doar la nevoie)
- * și trimite textul prin onCode. Același cod nu se trimite de două ori la rând în 2,5 secunde.
+ * și trimite textul prin onCode. Un cod ținut în cadru se trimite o singură dată.
  */
 const QrScanner = ({ onCode, onClose }) => {
     const videoRef = useRef(null);
@@ -46,12 +46,13 @@ const QrScanner = ({ onCode, onClose }) => {
                         const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
                         const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
                         if (code?.data) {
+                            // Un sticker ținut în fața camerei se trimite o singură dată;
+                            // din nou doar după ce a lipsit din cadru 2,5 secunde.
                             const now = Date.now();
-                            if (code.data !== last.text || now - last.at > 2500) {
-                                last.text = code.data;
-                                last.at = now;
-                                onCodeRef.current(code.data);
-                            }
+                            const fresh = code.data !== last.text || now - last.at > 2500;
+                            last.text = code.data;
+                            last.at = now;
+                            if (fresh) onCodeRef.current(code.data);
                         }
                     }
                     timer = setTimeout(tick, 160);
@@ -96,6 +97,56 @@ const QrScanner = ({ onCode, onClose }) => {
 export const stickerFromQr = (text) => {
     const m = String(text).match(/(\d+)\D*$/);
     return m ? Number(m[1]) : null;
+};
+
+/**
+ * Fereastră de scanare a unui singur sticker (pentru adăugarea unui obiect).
+ * Dacă nu merge camera, numărul tipărit pe sticker se poate scrie de mână.
+ */
+export const ScanSticker = ({ title = 'Scan sticker', onSticker, onClose }) => {
+    const [typed, setTyped] = useState('');
+    const [error, setError] = useState('');
+    const doneRef = useRef(false);
+    const use = (n) => {
+        if (doneRef.current) return;
+        if (!(n >= 1)) return setError('This QR code has no sticker number. Type the number instead.');
+        doneRef.current = true;
+        onSticker(n);
+    };
+    useEffect(() => {
+        const onKey = (e) => e.key === 'Escape' && onClose();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    return (
+        <div className="sheet-backdrop scan-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+            <div className="sheet scan-sheet" role="dialog" aria-modal="true" aria-label={title}>
+                <div className="sheet-head">
+                    <h2>{title}</h2>
+                    <button type="button" className="btn ghost small" onClick={onClose}>
+                        Close
+                    </button>
+                </div>
+                <div className="sheet-body">
+                    <QrScanner onCode={(text) => use(stickerFromQr(text))} onClose={onClose} />
+                    <form
+                        className="check-form"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            use(Number(typed));
+                        }}
+                    >
+                        <input type="number" inputMode="numeric" min="1" placeholder="Sticker #" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Sticker number" />
+                        <button type="submit" className="btn primary" disabled={!typed}>
+                            Use
+                        </button>
+                    </form>
+                    <p className="muted small">Camera not working? Type the number printed on the sticker.</p>
+                    {error && <p className="form-error">{error}</p>}
+                </div>
+            </div>
+        </div>
+    );
 };
 
 export default QrScanner;

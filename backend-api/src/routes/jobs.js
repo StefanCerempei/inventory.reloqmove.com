@@ -77,6 +77,7 @@ function jobDto(row, extra = {}) {
         storageInTransit: Boolean(row.storage_in_transit),
         stickerColor: row.sticker_color || '',
         stickerStart: row.sticker_start,
+        stickerType: row.sticker_type || 'plain',
         officeNotes: row.office_notes || '',
         status: row.status,
         createdAt: new Date(row.created_at).toISOString(),
@@ -339,6 +340,7 @@ const jobSchema = z.object({
     storageInTransit: z.boolean(),
     stickerColor: optionalText(30),
     stickerStart: z.coerce.number().int().min(1).max(999999).default(1),
+    stickerType: z.enum(['qr', 'plain']).default('plain'),
     officeNotes: optionalText(2000),
     team: z
         .array(z.object({ id: z.coerce.number().int().positive(), lead: z.boolean().optional() }))
@@ -415,6 +417,7 @@ const jobValues = (d, phones) => [
     d.storageInTransit ? 1 : 0,
     d.stickerColor || null,
     d.stickerStart,
+    d.stickerType,
     d.officeNotes || null
 ];
 
@@ -436,8 +439,8 @@ router.post('/', async (req, res) => {
         const [result] = await conn.query(
             `INSERT INTO jobs (request_no, lot_no, customer_name, customer_phone, customer_phone2, customer_email, pickup_address,
                                delivery_address, move_date, service_type, move_type, storage_in_transit, sticker_color, sticker_start,
-                               office_notes, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               sticker_type, office_notes, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [...jobValues(d, phones), req.user.id]
         );
         const jobId = result.insertId;
@@ -485,7 +488,7 @@ router.put('/:id', async (req, res) => {
         await conn.query(
             `UPDATE jobs SET request_no = ?, lot_no = ?, customer_name = ?, customer_phone = ?, customer_phone2 = ?, customer_email = ?,
                     pickup_address = ?, delivery_address = ?, move_date = ?, service_type = ?, move_type = ?, storage_in_transit = ?,
-                    sticker_color = ?, sticker_start = ?, office_notes = ?
+                    sticker_color = ?, sticker_start = ?, sticker_type = ?, office_notes = ?
               WHERE id = ?`,
             [...jobValues(d, phones), row.id]
         );

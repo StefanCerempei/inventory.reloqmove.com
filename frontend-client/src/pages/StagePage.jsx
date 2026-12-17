@@ -273,6 +273,7 @@ const StagePage = () => {
     const checked = new Set(state.checkedIds);
     const active = job.items.filter((i) => !i.voided);
     const pct = state.total ? Math.round((state.checkedCount / state.total) * 100) : 0;
+    const qrJob = state.job.stickerType === 'qr';
     const complete = state.total > 0 && state.checkedCount === state.total;
 
     return (
@@ -324,7 +325,13 @@ const StagePage = () => {
 
             {open && (
                 <div className="card check-card">
+                    {qrJob && !scanning && (
+                        <button type="button" className="btn primary block scan-main" onClick={() => setScanning(true)}>
+                            Scan stickers with camera
+                        </button>
+                    )}
                     {scanning && <QrScanner onCode={(text) => check(stickerFromQr(text), 'scan')} onClose={() => setScanning(false)} />}
+                    {qrJob && <p className="muted small fallback-label">Camera not working? Type the number printed on the sticker:</p>}
                     <form className="check-form" onSubmit={submitInput}>
                         <input
                             ref={inputRef}
@@ -335,17 +342,12 @@ const StagePage = () => {
                             onChange={(e) => setInput(e.target.value)}
                             aria-label="Sticker number"
                         />
-                        <button type="submit" className="btn primary" disabled={!input}>
+                        <button type="submit" className={`btn ${qrJob ? 'ghost' : 'primary'}`} disabled={!input}>
                             Check
                         </button>
                     </form>
-                    {!scanning && (
-                        <button type="button" className="btn ghost block" onClick={() => setScanning(true)}>
-                            Scan QR with camera
-                        </button>
-                    )}
                     <p className={`feedback ${feedback?.type || ''}`} aria-live="assertive">
-                        {feedback ? feedback.text : 'Scan or type each sticker as the item comes off / onto the truck.'}
+                        {feedback ? feedback.text : qrJob ? 'Scan each sticker as the item comes off / onto the truck.' : 'Type each sticker number as the item comes off / onto the truck.'}
                     </p>
                 </div>
             )}

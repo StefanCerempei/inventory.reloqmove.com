@@ -46,6 +46,7 @@ async function addColumns() {
     await addColumnIfMissing('jobs', 'delivery_any_damage', 'TINYINT(1) NULL');
     await addColumnIfMissing('jobs', 'driver_notes', 'TEXT NULL');
     await addColumnIfMissing('jobs', 'storage_alert_sent_at', 'DATETIME NULL');
+    await addColumnIfMissing('jobs', 'sticker_type', "ENUM('qr', 'plain') NOT NULL DEFAULT 'plain'");
     const [[idx]] = await pool.query(
         "SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jobs' AND INDEX_NAME = 'uq_jobs_token'"
     );
