@@ -189,6 +189,7 @@ const StagePage = () => {
     const [input, setInput] = useState('');
     const [feedback, setFeedback] = useState(null); // { type: 'ok' | 'error', text }
     const [scanning, setScanning] = useState(false);
+    const [stranger, setStranger] = useState(null); // sticker care nu e în inventarul de la preluare
     const [damageOpen, setDamageOpen] = useState(false);
     const [showClose, setShowClose] = useState(false);
     const busyRef = useRef(false);
@@ -220,7 +221,10 @@ const StagePage = () => {
         } catch (e) {
             if (e.data?.state) setState(e.data.state);
             setFeedback({ type: 'error', text: e.message });
-            buzz([90, 60, 90]);
+            if (e.data?.result === 'unknown' || e.data?.result === 'voided') {
+                setStranger({ stickerNo: e.data.stickerNo || stickerNo, result: e.data.result, text: e.message });
+                buzz([300, 100, 300, 100, 300]);
+            } else buzz([90, 60, 90]);
         } finally {
             busyRef.current = false;
         }
@@ -327,10 +331,21 @@ const StagePage = () => {
                 <div className="card check-card">
                     {qrJob && !scanning && (
                         <button type="button" className="btn primary block scan-main" onClick={() => setScanning(true)}>
-                            Scan stickers with camera
+                            {state.checkedCount ? 'Scan next sticker' : 'Scan sticker with camera'}
                         </button>
                     )}
-                    {scanning && <QrScanner onCode={(text) => check(stickerFromQr(text), 'scan')} onClose={() => setScanning(false)} />}
+                    {scanning && (
+                        <QrScanner
+                            onCode={(text) => {
+                                // Un cod citit = camera se închide; pentru următorul sticker se deschide din nou.
+                                setScanning(false);
+                                const n = stickerFromQr(text);
+                                if (n) check(n, 'scan');
+                                else setFeedback({ type: 'error', text: 'This QR code has no sticker number.' });
+                            }}
+                            onClose={() => setScanning(false)}
+                        />
+                    )}
                     {qrJob && <p className="muted small fallback-label">Camera not working? Type the number printed on the sticker:</p>}
                     <form className="check-form" onSubmit={submitInput}>
                         <input
@@ -456,6 +471,42 @@ const StagePage = () => {
                 ))}
 
             {done && kind === 'delivery' && <SendLink job={job} delivered />}
+
+            {state.strangers?.length > 0 && (
+                <div className="card stranger-card">
+                    <h2>Not on the pickup inventory</h2>
+                    <p className="muted small">These stickers were scanned or typed here but were not added at pickup. The office can see this list.</p>
+                    <ul>
+                        {state.strangers.map((x) => (
+                            <li key={x.stickerNo}>
+                                <strong>#{x.stickerNo}</strong>
+                                <span>
+                                    {x.result === 'voided' ? 'Voided at pickup' : 'Not on inventory'} · {x.by}
+                                    {x.times > 1 ? ` · ${x.times}×` : ''}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            {stranger && (
+                <div className="sheet-backdrop stranger-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="stranger-title">
+                    <div className="stranger-box">
+                        <span className="stranger-icon" aria-hidden="true">!</span>
+                        <h2 id="stranger-title">Sticker #{stranger.stickerNo} {stranger.result === 'voided' ? 'was voided' : 'is not on this job'}</h2>
+                        <p>
+                            {stranger.result === 'voided'
+                                ? 'This item was voided at pickup, so it should not be here.'
+                                : 'This sticker was not added at pickup. It may belong to another job, or it was missed on the inventory.'}{' '}
+                            Set the item aside and call the office.
+                        </p>
+                        <button type="button" className="btn primary block" onClick={() => setStranger(null)}>
+                            OK, I set it aside
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {damageOpen && (
                 <DamageSheet

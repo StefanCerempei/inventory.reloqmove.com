@@ -75,7 +75,7 @@ async function markStarted(stage) {
 /** Starea completă a etapei, pentru pagina Bingo. */
 export async function stageState(ctx) {
     const { row, stage } = ctx;
-    const [job, [checks], [damages], [photos], [signoffRows]] = await Promise.all([
+    const [job, [checks], [damages], [photos], [signoffRows], [strangerRows]] = await Promise.all([
         fullJob(row),
         pool.query(
             `SELECT c.item_id, c.method, c.checked_at, u.full_name
@@ -89,8 +89,26 @@ export async function stageState(ctx) {
             [stage.id]
         ),
         pool.query('SELECT p.id, p.damage_id FROM damage_photos p JOIN damage_reports d ON d.id = p.damage_id WHERE d.stage_id = ? ORDER BY p.id', [stage.id]),
-        pool.query('SELECT handed_name, received_name, missing_count, signed_at FROM stage_signoffs WHERE stage_id = ?', [stage.id])
+        pool.query('SELECT handed_name, received_name, missing_count, signed_at FROM stage_signoffs WHERE stage_id = ?', [stage.id]),
+        pool.query(
+            `SELECT a.details, a.created_at, u.full_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+              WHERE a.entity = 'stage' AND a.entity_id = ? AND a.action = 'sticker_not_on_inventory' ORDER BY a.id`,
+            [String(stage.id)]
+        )
     ]);
+    // Stickere scanate / tastate care nu sunt în inventar (sau anulate), câte o dată pe număr.
+    const strangers = [];
+    for (const a of strangerRows) {
+        let d = {};
+        try {
+            d = JSON.parse(a.details || '{}');
+        } catch {
+            d = {};
+        }
+        const prev = strangers.find((x) => x.stickerNo === d.stickerNo);
+        if (prev) prev.times += 1;
+        else strangers.push({ stickerNo: d.stickerNo, result: d.result, by: a.full_name || '', at: new Date(a.created_at).toISOString(), times: 1 });
+    }
     const byItem = new Map(job.items.map((i) => [i.id, i]));
     const active = job.items.filter((i) => !i.voided);
     const checkedIds = new Set(checks.filter((c) => byItem.get(c.item_id) && !byItem.get(c.item_id).voided).map((c) => c.item_id));
@@ -104,6 +122,7 @@ export async function stageState(ctx) {
         checkedCount: checkedIds.size,
         checkedIds: [...checkedIds],
         missing: active.filter((i) => !checkedIds.has(i.id)).map((i) => i.stickerNo),
+        strangers: strangers.filter((x) => !active.some((i) => i.stickerNo === x.stickerNo)),
         recent: checks.slice(0, 15).map((c) => ({
             itemId: c.item_id,
             stickerNo: byItem.get(c.item_id)?.stickerNo,
@@ -162,8 +181,17 @@ router.post('/:id/stages/:kind/check', async (req, res) => {
     if (!parsed.success) return res.status(400).json({ result: 'invalid', error: 'Enter a sticker number.' });
     const { stickerNo, method } = parsed.data;
     const [[item]] = await pool.query('SELECT id, name, voided FROM job_items WHERE job_id = ? AND sticker_no = ?', [ctx.row.id, stickerNo]);
-    if (!item) return res.status(404).json({ result: 'unknown', error: `#${stickerNo} is not on this inventory.` });
-    if (item.voided) return res.status(409).json({ result: 'voided', error: `#${stickerNo} (${item.name}) was voided at pickup.` });
+    // Sticker care nu a fost înregistrat la preluare (sau anulat): avertizare și notat la etapă pentru birou.
+    if (!item || item.voided) {
+        const result = item ? 'voided' : 'unknown';
+        await audit(req.user.id, 'sticker_not_on_inventory', 'stage', ctx.stage.id, { stickerNo, result, method });
+        return res.status(item ? 409 : 404).json({
+            result,
+            stickerNo,
+            error: item ? `#${stickerNo} (${item.name}) was voided at pickup.` : `#${stickerNo} is not on this inventory.`,
+            state: await stageState(ctx)
+        });
+    }
     await markStarted(ctx.stage);
     const [r] = await pool.query('INSERT IGNORE INTO stage_checks (job_id, stage_id, item_id, method, user_id) VALUES (?, ?, ?, ?, ?)', [
         ctx.row.id,

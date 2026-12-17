@@ -390,6 +390,11 @@ export async function buildBingoPdf(state, sigImages = {}, photoCounts = [], { u
     doc.y = rowY;
     if (items.length) doc.y += cellH + 6;
     doc.fillColor(GRAY).font('Helvetica').fontSize(7.5).text('Crossed out = verified at this stage. Red = not verified.', L, doc.y + 2, { width: W });
+    if (state.strangers?.length) {
+        const list = state.strangers.map((x) => `#${x.stickerNo}${x.result === 'voided' ? ' (voided at pickup)' : ''}`).join(', ');
+        doc.moveDown(0.4);
+        doc.fillColor('#B42318').font('Helvetica-Bold').fontSize(8.5).text(`Scanned but not on the pickup inventory: ${list}`, L, doc.y, { width: W });
+    }
 
     // Daune
     section(delivery ? 'Damage and missing items' : 'Damage report');

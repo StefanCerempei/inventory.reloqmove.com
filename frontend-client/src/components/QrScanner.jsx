@@ -24,38 +24,73 @@ const QrScanner = ({ onCode, onClose }) => {
                 return;
             }
             try {
-                const [{ default: jsQR }, media] = await Promise.all([
-                    import('jsqr'),
-                    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false })
+                // Detectorul nativ al telefonului (Android / Chrome) e mult mai rapid; altfel jsQR.
+                let native = null;
+                if ('BarcodeDetector' in window) {
+                    try {
+                        const formats = await window.BarcodeDetector.getSupportedFormats();
+                        if (formats.includes('qr_code')) native = new window.BarcodeDetector({ formats: ['qr_code'] });
+                    } catch {
+                        native = null;
+                    }
+                }
+                const [jsQR, media] = await Promise.all([
+                    native ? null : import('jsqr').then((m) => m.default),
+                    navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                        audio: false
+                    })
                 ]);
                 stream = media;
                 if (stopped) return media.getTracks().forEach((t) => t.stop());
+                // Focalizare continuă, unde camera o permite (ajută mult la stickere mici).
+                const track = media.getVideoTracks()[0];
+                try {
+                    const caps = track.getCapabilities?.() || {};
+                    if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                } catch {
+                    /* camera fără control de focalizare */
+                }
                 const video = videoRef.current;
                 video.srcObject = media;
                 await video.play().catch(() => {});
                 setReady(true);
                 const canvas = canvasRef.current;
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                const tick = () => {
+                const found = (text) => {
+                    const now = Date.now();
+                    // Un sticker ținut în fața camerei se trimite o singură dată;
+                    // din nou doar după ce a lipsit din cadru 2,5 secunde.
+                    const fresh = text !== last.text || now - last.at > 2500;
+                    last.text = text;
+                    last.at = now;
+                    if (fresh) onCodeRef.current(text);
+                };
+                const tick = async () => {
                     if (stopped) return;
                     if (video.readyState >= 2 && video.videoWidth) {
-                        const scale = Math.min(1, 640 / video.videoWidth);
-                        canvas.width = Math.round(video.videoWidth * scale);
-                        canvas.height = Math.round(video.videoHeight * scale);
-                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-                        if (code?.data) {
-                            // Un sticker ținut în fața camerei se trimite o singură dată;
-                            // din nou doar după ce a lipsit din cadru 2,5 secunde.
-                            const now = Date.now();
-                            const fresh = code.data !== last.text || now - last.at > 2500;
-                            last.text = code.data;
-                            last.at = now;
-                            if (fresh) onCodeRef.current(code.data);
+                        try {
+                            if (native) {
+                                const codes = await native.detect(video);
+                                if (codes[0]?.rawValue) found(codes[0].rawValue);
+                            } else {
+                                // Doar mijlocul imaginii (unde e rama), la rezoluție bună: mai rapid și mai sigur.
+                                const vw = video.videoWidth;
+                                const vh = video.videoHeight;
+                                const side = Math.round(Math.min(vw, vh) * 0.8);
+                                const size = Math.min(side, 720);
+                                canvas.width = size;
+                                canvas.height = size;
+                                ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, size, size);
+                                const img = ctx.getImageData(0, 0, size, size);
+                                const code = jsQR(img.data, size, size, { inversionAttempts: 'dontInvert' });
+                                if (code?.data) found(code.data);
+                            }
+                        } catch {
+                            /* cadru ratat: încercăm la următorul */
                         }
                     }
-                    timer = setTimeout(tick, 160);
+                    if (!stopped) timer = setTimeout(tick, native ? 90 : 60);
                 };
                 tick();
             } catch (e) {
