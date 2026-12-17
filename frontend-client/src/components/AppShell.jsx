@@ -14,6 +14,7 @@ const AppShell = ({ children }) => {
         ? [
               { to: '/office', label: 'Dashboard', end: true },
               { to: '/jobs', label: 'Jobs' },
+              { to: '/office/storage', label: 'Storage' },
               { to: '/office/team', label: 'Team' }
           ]
         : [{ to: '/jobs', label: 'My Jobs' }];

@@ -25,7 +25,7 @@ import { buildInventoryPdf } from '../pdf.js';
 const router = Router();
 router.use(requireAuth);
 
-const isOffice = (user) => user.role === 'admin' || user.role === 'dispatcher';
+export const isOffice = (user) => user.role === 'admin' || user.role === 'dispatcher';
 
 // ---------- Conversii pentru răspunsuri ----------
 
@@ -87,7 +87,7 @@ const totalsOf = (items) => {
     return { items: active.length, voided: items.length - active.length, cf, weight: Math.round(cf * LBS_PER_CF) };
 };
 
-const JOB_COLUMNS = "j.*, DATE_FORMAT(j.move_date, '%Y-%m-%d') AS move_day";
+export const JOB_COLUMNS = "j.*, DATE_FORMAT(j.move_date, '%Y-%m-%d') AS move_day";
 
 async function teamOf(jobIds) {
     if (!jobIds.length) return new Map();
@@ -106,17 +106,29 @@ async function teamOf(jobIds) {
 }
 
 async function stagesOf(jobId) {
-    const [rows] = await pool.query('SELECT * FROM job_stages WHERE job_id = ? ORDER BY position', [jobId]);
+    const [[rows], [checks], [damages]] = await Promise.all([
+        pool.query('SELECT * FROM job_stages WHERE job_id = ? ORDER BY position', [jobId]),
+        pool.query(
+            `SELECT c.stage_id, COUNT(*) AS n FROM stage_checks c JOIN job_items i ON i.id = c.item_id
+              WHERE c.job_id = ? AND i.voided = 0 GROUP BY c.stage_id`,
+            [jobId]
+        ),
+        pool.query('SELECT stage_id, COUNT(*) AS n FROM damage_reports WHERE job_id = ? GROUP BY stage_id', [jobId])
+    ]);
+    const count = (list, id) => Number(list.find((x) => x.stage_id === id)?.n || 0);
     return rows.map((s) => ({
         id: s.id,
         kind: s.kind,
         label: STAGES[s.kind],
         status: s.status,
+        checked: count(checks, s.id),
+        damages: count(damages, s.id),
+        startedAt: s.started_at ? new Date(s.started_at).toISOString() : null,
         completedAt: s.completed_at ? new Date(s.completed_at).toISOString() : null
     }));
 }
 
-async function itemsOf(jobId) {
+export async function itemsOf(jobId) {
     const [[rows], [photos]] = await Promise.all([
         pool.query('SELECT * FROM job_items WHERE job_id = ? ORDER BY sticker_no', [jobId]),
         pool.query('SELECT id, item_id FROM item_photos WHERE job_id = ? ORDER BY id', [jobId])
@@ -133,7 +145,7 @@ async function signaturesOf(jobId) {
 }
 
 /** Jobul complet, pentru pagina jobului. */
-async function fullJob(row) {
+export async function fullJob(row) {
     const [team, stages, items, signatures] = await Promise.all([teamOf([row.id]), stagesOf(row.id), itemsOf(row.id), signaturesOf(row.id)]);
     const nextSticker = items.length ? Math.max(...items.map((i) => i.stickerNo)) + 1 : row.sticker_start;
     return jobDto(row, {
@@ -149,7 +161,7 @@ async function fullJob(row) {
 }
 
 /** Încarcă jobul și verifică accesul (șoferul doar la joburile lui). */
-async function loadJob(req, res) {
+export async function loadJob(req, res) {
     const id = Number(req.params.id);
     const [[row]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [id || 0]);
     if (row && (isOffice(req.user) || (await isOnTeam(id, req.user.id)))) return row;
@@ -163,7 +175,7 @@ async function isOnTeam(jobId, userId) {
 }
 
 /** Jobul arhivat nu se mai modifică (doar biroul îl poate redeschide). */
-function ensureEditable(row, res) {
+export function ensureEditable(row, res) {
     if (row.status === 'archived') {
         res.status(409).json({ error: 'This job is archived. The office can reopen it.' });
         return false;
@@ -190,7 +202,7 @@ async function startPickup(jobId) {
     );
 }
 
-function firstIssue(parsed, labels = {}) {
+export function firstIssue(parsed, labels = {}) {
     const issue = parsed.error.issues[0];
     const field = issue?.path?.[0];
     return labels[field] || 'Check the highlighted details.';
@@ -227,14 +239,17 @@ router.get('/stats', async (req, res) => {
             SUM(status = 'open') AS active,
             SUM(status <> 'archived' AND move_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
                 AND move_date < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
-            SUM(status = 'open' AND storage_in_transit = 1) AS with_storage,
+            SUM(status = 'open' AND storage_in_transit = 1 AND EXISTS (
+                SELECT 1 FROM job_stages a WHERE a.job_id = jobs.id AND a.kind = 'warehouse_in' AND a.status = 'done')
+                AND NOT EXISTS (SELECT 1 FROM job_stages b WHERE b.job_id = jobs.id AND b.kind = 'warehouse_out' AND b.status = 'done')
+            ) AS in_storage,
             SUM(status = 'completed') AS completed
            FROM jobs`
     );
     res.json({
         active: Number(r.active) || 0,
         thisMonth: Number(r.this_month) || 0,
-        withStorage: Number(r.with_storage) || 0,
+        inStorage: Number(r.in_storage) || 0,
         completed: Number(r.completed) || 0
     });
 });

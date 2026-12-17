@@ -136,3 +136,5 @@ button, input, select, textarea { font: inherit; }
     .member { flex-direction: column; }
     .member-actions { justify-content: flex-start; }
 }
+.stat-link { color: inherit; text-decoration: none; }
+.stat-link:hover { border-color: var(--line-strong); }

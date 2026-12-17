@@ -1,0 +1,67 @@
+/* Bingo — verificarea pe etape */
+.stage-page { padding-bottom: 40px; }
+.stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.notice { margin-bottom: 16px; padding: 12px 16px; border: 1px solid rgba(251, 191, 36, 0.35); border-radius: var(--r-lg); background: rgba(251, 191, 36, 0.1); color: #fcd34d; font-size: 14px; }
+.notice a { color: inherit; font-weight: 600; }
+
+.progress-card { margin-bottom: 16px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
+.progress-numbers { display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px; }
+.progress-numbers strong { font-family: var(--font-display); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.progress-numbers span { color: var(--muted); font-size: 20px; font-variant-numeric: tabular-nums; }
+.progress-numbers em { margin-left: auto; color: var(--text-2); font-size: 14px; font-style: normal; font-weight: 600; }
+.progress-card.complete .progress-numbers em { color: var(--go); }
+.progress-bar { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.progress-bar span { display: block; height: 100%; border-radius: 5px; background: var(--accent); transition: width 0.25s; }
+.progress-card.complete .progress-bar span { background: var(--go); }
+
+.check-card { display: flex; flex-direction: column; gap: 12px; }
+.check-form { display: flex; gap: 8px; }
+.check-form input { flex: 1; min-width: 0; min-height: 56px; padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 26px; font-weight: 700; -moz-appearance: textfield; }
+.check-form input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.check-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.check-form .btn { min-height: 56px; padding: 0 24px; font-size: 17px; }
+.feedback { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 15px; font-weight: 600; }
+.feedback.ok { background: var(--go-soft); color: var(--go); }
+.feedback.error { background: var(--danger-soft); color: var(--danger); }
+
+.scanner { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.scanner-view { position: relative; overflow: hidden; border-radius: 14px; background: #000; aspect-ratio: 4 / 3; }
+.scanner-view video { width: 100%; height: 100%; object-fit: cover; }
+.scanner-frame { position: absolute; inset: 18% 22%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); }
+.scanner-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; }
+
+.bingo-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.bingo-board button { min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 15px; font-weight: 700; cursor: pointer; }
+.bingo-board button.on { border-color: rgba(45, 212, 167, 0.4); background: var(--go-soft); color: var(--go); text-decoration: line-through; }
+.bingo-board button:disabled { cursor: default; }
+.bingo-board button:not(.on):disabled { border-color: rgba(255, 138, 128, 0.35); color: var(--danger); }
+
+.recent { display: flex; flex-direction: column; margin: 12px 0 0; padding: 0; list-style: none; }
+.recent li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.recent li + li { border-top: 1px solid var(--line); }
+
+.damages { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.damages li { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid rgba(255, 138, 128, 0.25); border-radius: 12px; background: var(--danger-soft); }
+.damages p { margin: 0; color: var(--text-2); font-size: 14px; }
+.damage-top { display: flex; justify-content: space-between; gap: 10px; }
+a.photo-thumb { display: block; }
+
+.close-stage { margin-top: 4px; }
+.agree.warn { border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); }
+
+/* Etapele pe pagina jobului */
+.stage-link { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-decoration: none; color: inherit; }
+.stage-link .go { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.stage-link.locked .go { color: var(--muted); }
+
+/* Depozit */
+.storage-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.storage-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); text-decoration: none; }
+.storage-row.soon { border-color: rgba(251, 191, 36, 0.45); }
+.storage-row.overdue { border-color: rgba(255, 138, 128, 0.55); }
+.storage-main { display: flex; flex-direction: column; gap: 4px; }
+.storage-days { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.storage-days strong { font-family: var(--font-display); font-size: 22px; }
+.storage-days span { color: var(--muted); font-size: 13px; }
+.storage-row.soon .storage-days span { color: #fcd34d; }
+.storage-row.overdue .storage-days span { color: var(--danger); }

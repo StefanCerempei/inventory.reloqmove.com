@@ -8,6 +8,8 @@ import JobsPage from './pages/JobsPage';
 import JobFormPage from './pages/JobFormPage';
 import JobPage from './pages/JobPage';
 import SignPickupPage from './pages/SignPickupPage';
+import StagePage from './pages/StagePage';
+import StoragePage from './pages/StoragePage';
 import OfficeDashboard from './pages/OfficeDashboard';
 import TeamPage from './pages/TeamPage';
 import ProfilePage from './pages/ProfilePage';
@@ -44,10 +46,12 @@ const App = () => (
                 <Route path="/jobs/:id" element={<Protected><JobPage /></Protected>} />
                 <Route path="/jobs/:id/edit" element={<Protected><JobFormPage /></Protected>} />
                 <Route path="/jobs/:id/sign" element={<Protected><SignPickupPage /></Protected>} />
+                <Route path="/jobs/:id/stages/:kind" element={<Protected><StagePage /></Protected>} />
                 <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
 
                 <Route path="/office" element={<Protected roles={OFFICE}><OfficeDashboard /></Protected>} />
                 <Route path="/office/team" element={<Protected roles={OFFICE}><TeamPage /></Protected>} />
+                <Route path="/office/storage" element={<Protected roles={OFFICE}><StoragePage /></Protected>} />
 
                 <Route path="*" element={<Home />} />
             </Routes>

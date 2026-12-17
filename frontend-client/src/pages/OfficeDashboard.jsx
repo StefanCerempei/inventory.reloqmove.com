@@ -13,7 +13,7 @@ const OfficeDashboard = () => {
     const cards = [
         { label: 'Moves this month', value: stats?.thisMonth },
         { label: 'Active jobs', value: stats?.active },
-        { label: 'Active with storage', value: stats?.withStorage },
+        { label: 'In storage now', value: stats?.inStorage, to: '/office/storage' },
         { label: 'Completed', value: stats?.completed }
     ];
     return (
@@ -33,12 +33,23 @@ const OfficeDashboard = () => {
                 </div>
             </div>
             <div className="stats">
-                {cards.map((c) => (
-                    <div key={c.label} className="stat">
-                        <strong>{c.value ?? '–'}</strong>
-                        <span>{c.label}</span>
-                    </div>
-                ))}
+                {cards.map((c) => {
+                    const body = (
+                        <>
+                            <strong>{c.value ?? '–'}</strong>
+                            <span>{c.label}</span>
+                        </>
+                    );
+                    return c.to ? (
+                        <Link key={c.label} to={c.to} className="stat stat-link">
+                            {body}
+                        </Link>
+                    ) : (
+                        <div key={c.label} className="stat">
+                            {body}
+                        </div>
+                    );
+                })}
             </div>
         </section>
     );

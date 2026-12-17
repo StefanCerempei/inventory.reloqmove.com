@@ -167,4 +167,19 @@ export const PICKUP_AGREEMENT =
     'I understand that items not listed on this inventory were not received by RELOQ Moving Services LLC, and that this inventory will be used ' +
     'to verify every item at delivery.';
 
+/** Textul pe care clientul îl semnează la livrare (Delivery – Customer). Îl va confirma Dan. */
+export const DELIVERY_AGREEMENT =
+    'I confirm that the items checked on this inventory were delivered. Any missing or damaged items are listed in the delivery report ' +
+    'above, which I have reviewed.';
+
+/** Cine predă și cine primește la etapele de depozit. */
+export const HANDOVER = {
+    warehouse_in: { handed: 'Handed over by (crew)', received: 'Received by (warehouse)' },
+    warehouse_out: { handed: 'Handed over by (warehouse)', received: 'Received by (crew)' }
+};
+
+/** Termenul de depozitare: 6 luni; biroul primește alertă cu 30 de zile înainte. */
+export const STORAGE_LIMIT_DAYS = 183;
+export const STORAGE_ALERT_DAYS = 30;
+
 export const round2 = (n) => Math.round(Number(n) * 100) / 100;

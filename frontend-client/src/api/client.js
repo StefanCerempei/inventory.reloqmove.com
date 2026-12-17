@@ -15,6 +15,7 @@ async function request(path, { method = 'GET', body } = {}) {
     if (!res.ok) {
         const err = new Error(data.error || 'Something went wrong. Please try again.');
         err.status = res.status;
+        err.data = data;
         throw err;
     }
     return data;
@@ -62,8 +63,21 @@ export const api = {
     saveMaterials: (id, materials) => request(`/jobs/${id}/materials`, { method: 'PUT', body: { materials } }),
     addPhoto: (id, itemId, blob) => uploadImage(`/jobs/${id}/items/${itemId}/photos`, blob),
     deletePhoto: (id, photoId) => request(`/jobs/${id}/photos/${photoId}`, { method: 'DELETE' }),
-    signPickup: (id, data) => request(`/jobs/${id}/sign-pickup`, { method: 'POST', body: data })
+    signPickup: (id, data) => request(`/jobs/${id}/sign-pickup`, { method: 'POST', body: data }),
+
+    stage: (id, kind) => request(`/jobs/${id}/stages/${kind}`),
+    stageCheck: (id, kind, stickerNo, method) => request(`/jobs/${id}/stages/${kind}/check`, { method: 'POST', body: { stickerNo, method } }),
+    stageUncheck: (id, kind, stickerNo) => request(`/jobs/${id}/stages/${kind}/uncheck`, { method: 'POST', body: { stickerNo } }),
+    stageCheckAll: (id, kind) => request(`/jobs/${id}/stages/${kind}/check-all`, { method: 'POST', body: { confirm: true } }),
+    addDamage: (id, kind, data) => request(`/jobs/${id}/stages/${kind}/damages`, { method: 'POST', body: data }),
+    deleteDamage: (id, kind, damageId) => request(`/jobs/${id}/stages/${kind}/damages/${damageId}`, { method: 'DELETE' }),
+    addDamagePhoto: (id, kind, damageId, blob) => uploadImage(`/jobs/${id}/stages/${kind}/damages/${damageId}/photos`, blob),
+    completeStage: (id, kind, data) => request(`/jobs/${id}/stages/${kind}/complete`, { method: 'POST', body: data }),
+    storage: () => request('/jobs/storage/list')
 };
+
+export const damagePhotoUrl = (jobId, photoId) => `/api/jobs/${jobId}/damage-photos/${photoId}`;
+export const bingoPdfUrl = (jobId, kind) => `/api/jobs/${jobId}/stages/${kind}/bingo.pdf`;
 
 export const photoUrl = (jobId, photoId) => `/api/jobs/${jobId}/photos/${photoId}`;
 export const signatureUrl = (jobId, kind) => `/api/jobs/${jobId}/signatures/${kind}`;

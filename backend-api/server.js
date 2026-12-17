@@ -14,6 +14,7 @@ import { mailEnabled } from './src/mailer.js';
 import authRoutes from './src/routes/auth.js';
 import teamRoutes from './src/routes/team.js';
 import jobRoutes from './src/routes/jobs.js';
+import stageRoutes from './src/routes/stages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../frontend-client/dist');
@@ -72,6 +73,7 @@ app.use('/api', (_req, res, next) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/team', teamRoutes);
+app.use('/api/jobs', stageRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
 

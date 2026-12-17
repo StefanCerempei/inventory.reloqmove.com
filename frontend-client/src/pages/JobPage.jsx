@@ -5,6 +5,7 @@ import { fmtCf, fmtDay, fmtLbs, labelOf, STAGE_STATUS, useMeta, WRAPS } from '..
 import ItemSheet from '../components/ItemSheet';
 import MaterialsCard from '../components/MaterialsCard';
 import '../styles/Jobs.css';
+import '../styles/Stage.css';
 
 const telHref = (phone) => `tel:+1${phone.replace(/\D/g, '')}`;
 
@@ -43,6 +44,7 @@ const JobPage = () => {
     const locked = job.status === 'archived';
     const signed = job.inventoryLocked; // inventarul de la preluare e semnat: doar vizualizare
     const readOnly = locked || signed;
+    const nextStage = job.stages.find((s) => s.kind !== 'pickup' && s.status !== 'done');
 
     const saveItem = async (data, addNext, photos = []) => {
         let res = sheet.type === 'edit' ? await api.updateItem(job.id, sheet.item.id, data) : await api.addItem(job.id, data);
@@ -131,6 +133,28 @@ const JobPage = () => {
                     </span>
                 </div>
             )}
+
+                {signed && !locked && nextStage && (
+                    <div className="sign-cta">
+                        <div>
+                            <strong>Next: {nextStage.label}</strong>
+                            <span>
+                                {nextStage.status === 'in_progress'
+                                    ? `${nextStage.checked} of ${job.totals.items} stickers checked.`
+                                    : 'Check every sticker (Bingo) as the items move.'}
+                            </span>
+                        </div>
+                        <Link to={`/jobs/${job.id}/stages/${nextStage.kind}`} className="btn primary">
+                            {nextStage.status === 'in_progress' ? 'Continue' : 'Start Bingo'}
+                        </Link>
+                    </div>
+                )}
+                {signed && !nextStage && (
+                    <div className="signed-banner">
+                        <strong>All stages done</strong>
+                        <span>Delivered and signed by {job.signatures.delivery_customer?.name || 'the customer'}.</span>
+                    </div>
+                )}
 
             <div className="job-layout">
                 <div className="job-main">
@@ -222,15 +246,34 @@ const JobPage = () => {
                     <div className="card">
                         <h2>Verification stages</h2>
                         <ol className="stages">
-                            {job.stages.map((s) => (
-                                <li key={s.id} className={s.status}>
-                                    <span className="stage-dot" />
-                                    <span>
-                                        <strong>{s.label}</strong>
-                                        <small>{STAGE_STATUS[s.status]}</small>
-                                    </span>
-                                </li>
-                            ))}
+                            {job.stages.map((s, idx) => {
+                                const available = job.stages.slice(0, idx).every((p) => p.status === 'done');
+                                const detail =
+                                    s.kind === 'pickup'
+                                        ? STAGE_STATUS[s.status]
+                                        : `${STAGE_STATUS[s.status]}${s.status !== 'pending' ? ` · ${s.checked}/${job.totals.items}` : ''}${s.damages ? ` · ${s.damages} damage` : ''}`;
+                                const body = (
+                                    <>
+                                        <span className="stage-dot" />
+                                        <span>
+                                            <strong>{s.label}</strong>
+                                            <small>{detail}</small>
+                                        </span>
+                                    </>
+                                );
+                                return (
+                                    <li key={s.id} className={s.status}>
+                                        {s.kind === 'pickup' ? (
+                                            body
+                                        ) : (
+                                            <Link to={`/jobs/${job.id}/stages/${s.kind}`} className={`stage-link ${available ? '' : 'locked'}`}>
+                                                {body}
+                                                <span className="go">{s.status === 'done' ? 'View' : available ? 'Open →' : 'Later'}</span>
+                                            </Link>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ol>
                     </div>
 

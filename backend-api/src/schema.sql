@@ -158,3 +158,61 @@ CREATE TABLE IF NOT EXISTS job_signatures (
     UNIQUE KEY uq_job_signature (job_id, kind),
     CONSTRAINT fk_job_signatures_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bingo: ce sticker a fost bifat la fiecare etapă de verificare, cum (scanare / tastat / Check All), de cine și când
+CREATE TABLE IF NOT EXISTS stage_checks (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    stage_id INT UNSIGNED NOT NULL,
+    item_id INT UNSIGNED NOT NULL,
+    method ENUM('scan', 'manual', 'all') NOT NULL,
+    user_id INT UNSIGNED NULL,
+    checked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_stage_item (stage_id, item_id),
+    KEY idx_stage_checks_job (job_id),
+    CONSTRAINT fk_stage_checks_stage FOREIGN KEY (stage_id) REFERENCES job_stages (id) ON DELETE CASCADE,
+    CONSTRAINT fk_stage_checks_item FOREIGN KEY (item_id) REFERENCES job_items (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Daunele raportate la o etapă (pe un obiect, după sticker), cu până la 3 poze
+CREATE TABLE IF NOT EXISTS damage_reports (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    stage_id INT UNSIGNED NOT NULL,
+    item_id INT UNSIGNED NULL,
+    sticker_no INT UNSIGNED NULL,
+    description VARCHAR(1000) NOT NULL,
+    reported_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_damage_job (job_id),
+    CONSTRAINT fk_damage_stage FOREIGN KEY (stage_id) REFERENCES job_stages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS damage_photos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    damage_id INT UNSIGNED NOT NULL,
+    mime VARCHAR(20) NOT NULL,
+    size_bytes INT UNSIGNED NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_damage_photos_damage (damage_id),
+    CONSTRAINT fk_damage_photos_damage FOREIGN KEY (damage_id) REFERENCES damage_reports (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Închiderea unei etape de depozit: cine predă și cine primește, cu ambele semnături.
+-- (La Final Delivery semnăturile sunt Delivery – Customer / Carrier, în job_signatures.)
+CREATE TABLE IF NOT EXISTS stage_signoffs (
+    stage_id INT UNSIGNED NOT NULL PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    handed_name VARCHAR(120) NOT NULL,
+    handed_image MEDIUMBLOB NOT NULL,
+    received_name VARCHAR(120) NOT NULL,
+    received_image MEDIUMBLOB NOT NULL,
+    missing_count INT UNSIGNED NOT NULL DEFAULT 0,
+    user_id INT UNSIGNED NULL,
+    ip VARCHAR(64) NULL,
+    user_agent VARCHAR(255) NULL,
+    signed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_stage_signoffs_stage FOREIGN KEY (stage_id) REFERENCES job_stages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

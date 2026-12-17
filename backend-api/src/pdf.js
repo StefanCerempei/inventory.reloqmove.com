@@ -37,13 +37,13 @@ const fmtDay = (ymd) => {
 const clean = (v) => String(v ?? '').replace(/[→]/g, '->').replace(/[−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
 const num = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString('en-US');
 
-/** Construiește PDF-ul (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
-export function buildInventoryPdf(job, images = {}) {
+/** Documentul comun: antetul RELOQ (fără adresă), titlul și numerele jobului. Subsolul se pune la final (finish). */
+function openDoc(job, title) {
     const doc = new PDFDocument({
         size: 'LETTER',
         margin: 40,
         bufferPages: true,
-        info: { Title: `RELOQ Inventory - Request #${job.requestNo}`, Author: COMPANY.name }
+        info: { Title: `RELOQ ${title} - Request #${job.requestNo}`, Author: COMPANY.name }
     });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
@@ -58,16 +58,15 @@ export function buildInventoryPdf(job, images = {}) {
             doc.y = 40;
         }
     };
-    const section = (title) => {
+    const section = (name) => {
         ensure(50);
         doc.moveDown(0.9);
-        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(10).text(title.toUpperCase(), L, doc.y, { characterSpacing: 0.6 });
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(10).text(name.toUpperCase(), L, doc.y, { characterSpacing: 0.6 });
         const y = doc.y + 3;
         doc.moveTo(L, y).lineTo(L + W, y).lineWidth(1).strokeColor(LINE).stroke();
         doc.y = y + 7;
     };
 
-    // ---------- Antet ----------
     const top = 36;
     if (fs.existsSync(LOGO)) doc.image(LOGO, L, top, { height: 40 });
     else doc.fillColor(RED).font('Helvetica-Bold').fontSize(22).text('RELOQ', L, top);
@@ -81,12 +80,33 @@ export function buildInventoryPdf(job, images = {}) {
     doc.rect(L, doc.y, W, 2).fill(RED);
     doc.y += 12;
     const titleY = doc.y;
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(17).text('Household Goods Inventory', L, titleY);
+    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(17).text(title, L, titleY);
     doc.font('Helvetica').fontSize(9.5).fillColor(GRAY).text(`Request #${clean(job.requestNo)}${job.lotNo ? `   ·   LOT #${clean(job.lotNo)}` : ''}`, L, titleY + 3, {
         width: W,
         align: 'right'
     });
     doc.y = titleY + 26;
+
+    const finish = () => {
+        const range = doc.bufferedPageRange();
+        for (let i = range.start; i < range.start + range.count; i++) {
+            doc.switchToPage(i);
+            doc.page.margins.bottom = 0; // altfel textul din subsol ar deschide o pagină nouă
+            const fy = doc.page.height - 36;
+            doc.fillColor('#9AA4B1').font('Helvetica').fontSize(7.5);
+            doc.text(`${COMPANY.name} · ${COMPANY.phone} · ${COMPANY.web}`, L, fy, { width: W / 2, lineBreak: false });
+            doc.text(`Request #${clean(job.requestNo)} · Page ${i - range.start + 1} of ${range.count}`, L + W / 2, fy, { width: W / 2, align: 'right', lineBreak: false });
+        }
+        doc.end();
+        return done;
+    };
+
+    return { doc, L, W, bottom, ensure, section, finish };
+}
+
+/** Construiește PDF-ul de inventar (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
+export function buildInventoryPdf(job, images = {}) {
+    const { doc, L, W, bottom, ensure, section, finish } = openDoc(job, 'Household Goods Inventory');
 
     // ---------- Datele jobului (2 coloane) ----------
     const lead = job.team.find((t) => t.lead);
@@ -261,17 +281,134 @@ export function buildInventoryPdf(job, images = {}) {
     sigBox('delivery_carrier', L + sigW + 16, y);
     doc.y = y + boxH;
 
-    // ---------- Subsol pe fiecare pagină ----------
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-        doc.switchToPage(i);
-        doc.page.margins.bottom = 0; // altfel textul din subsol ar deschide o pagină nouă
-        const fy = doc.page.height - 36;
-        doc.fillColor('#9AA4B1').font('Helvetica').fontSize(7.5);
-        doc.text(`${COMPANY.name} · ${COMPANY.phone} · ${COMPANY.web}`, L, fy, { width: W / 2, lineBreak: false });
-        doc.text(`Request #${clean(job.requestNo)} · Page ${i - range.start + 1} of ${range.count}`, L + W / 2, fy, { width: W / 2, align: 'right', lineBreak: false });
+    return finish();
+}
+
+/**
+ * PDF-ul Bingo al unei etape: numerele stickerelor (cele verificate tăiate), confirmarea verificării,
+ * stickerele lipsă, tabelul daunelor și cele două semnături (cine predă / cine primește).
+ */
+export function buildBingoPdf(state, sigImages = {}, photoCounts = []) {
+    const { job, stage } = state;
+    const { doc, L, W, ensure, section, finish } = openDoc(job, `Bingo Verification · ${stage.label}`);
+
+    const info = [
+        ['Customer', job.customerName],
+        ['Stage', stage.label],
+        ['Status', stage.status === 'done' ? `Closed ${fmtDateTime(stage.completedAt)}` : stage.status === 'in_progress' ? 'In progress' : 'Not started'],
+        ['Verified', `${state.checkedCount} of ${state.total} items`]
+    ];
+    for (const [k, v] of info) {
+        const y = doc.y;
+        doc.fillColor(GRAY).font('Helvetica').fontSize(8.5).text(k, L, y, { width: 82 });
+        doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(v), L + 84, y, { width: W - 84 });
+        doc.y = Math.max(doc.y, y + 11) + 3;
     }
 
-    doc.end();
-    return done;
+    // Rezultatul verificării
+    doc.moveDown(0.6);
+    const complete = state.missing.length === 0 && state.total > 0;
+    const bannerY = doc.y;
+    doc.roundedRect(L, bannerY, W, 30, 4).fill(complete ? '#E7F8F2' : '#FDECEA');
+    doc.fillColor(complete ? '#0F7A5C' : '#B42318')
+        .font('Helvetica-Bold')
+        .fontSize(10.5)
+        .text(
+            complete ? `ALL ${state.total} ITEMS VERIFIED` : `${state.missing.length} OF ${state.total} ITEMS NOT VERIFIED`,
+            L + 12,
+            bannerY + 10,
+            { width: W - 24 }
+        );
+    doc.y = bannerY + 30;
+    if (!complete && state.missing.length) {
+        doc.moveDown(0.4);
+        doc.fillColor('#B42318').font('Helvetica').fontSize(8.5).text(`Missing stickers: ${state.missing.map((n) => `#${n}`).join(', ')}`, L, doc.y, { width: W });
+    }
+
+    // Tabla Bingo
+    section('Stickers');
+    const checked = new Set(state.checkedIds);
+    const items = job.items.filter((i) => !i.voided);
+    const cellW = 44;
+    const cellH = 22;
+    const gap = 4;
+    const perRow = Math.floor((W + gap) / (cellW + gap));
+    let rowY = doc.y;
+    items.forEach((it, i) => {
+        if (i % perRow === 0) {
+            if (i) rowY += cellH + gap;
+            doc.y = rowY;
+            ensure(cellH + 4);
+            rowY = doc.y;
+        }
+        const x = L + (i % perRow) * (cellW + gap);
+        const y = rowY;
+        const ok = checked.has(it.id);
+        doc.roundedRect(x, y, cellW, cellH, 3).lineWidth(0.8).fillAndStroke(ok ? '#F1F5F9' : '#FFFFFF', ok ? '#CBD5E1' : '#E4362C');
+        doc.fillColor(ok ? '#64748B' : '#B42318').font('Helvetica-Bold').fontSize(9).text(String(it.stickerNo), x, y + 7, { width: cellW, align: 'center', lineBreak: false });
+        if (ok) doc.moveTo(x + 6, y + cellH - 5).lineTo(x + cellW - 6, y + 5).lineWidth(1.1).strokeColor('#0F7A5C').stroke();
+    });
+    doc.y = rowY;
+    if (items.length) doc.y += cellH + 6;
+    doc.fillColor(GRAY).font('Helvetica').fontSize(7.5).text('Crossed out = verified at this stage. Red = not verified.', L, doc.y + 2, { width: W });
+
+    // Daune
+    section('Damage report');
+    if (!state.damages.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text('No damage reported at this stage.', L, doc.y);
+    else {
+        const photosOf = (id) => Number(photoCounts.find((p) => p.damage_id === id)?.n || 0);
+        for (const d of state.damages) {
+            doc.font('Helvetica').fontSize(8.5);
+            const head = `${d.stickerNo ? `#${d.stickerNo} ${d.itemName}` : 'General'}`;
+            const h = doc.heightOfString(clean(d.description), { width: W - 150 }) + 22;
+            ensure(h + 4);
+            const y = doc.y;
+            doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(clean(head), L, y, { width: 140 });
+            doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(clean(d.description), L + 150, y, { width: W - 150 });
+            const p = photosOf(d.id);
+            doc.fillColor(GRAY).fontSize(7.5).text(`${clean(d.by)} · ${fmtDateTime(d.at)}${p ? ` · ${p} photo${p > 1 ? 's' : ''}` : ''}`, L + 150, doc.y + 2, { width: W - 150 });
+            doc.y = Math.max(doc.y, y + h - 8) + 6;
+            doc.moveTo(L, doc.y - 3).lineTo(L + W, doc.y - 3).lineWidth(0.4).strokeColor(LINE).stroke();
+        }
+    }
+
+    // Semnături
+    const delivery = stage.kind === 'delivery';
+    const labels = delivery
+        ? { handed: 'Delivery – Carrier', received: 'Delivery – Customer' }
+        : { handed: stage.handover.handed, received: stage.handover.received };
+    const boxH = 92;
+    ensure(boxH + (delivery ? 110 : 60));
+    if (delivery && state.deliveryAgreement) {
+        section('Customer confirmation at delivery');
+        doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(state.deliveryAgreement, L, doc.y, { width: W, lineGap: 2 });
+    }
+    section('Signatures');
+    const sigW = (W - 16) / 2;
+    const y = doc.y;
+    const box = (side, x) => {
+        doc.roundedRect(x, y, sigW, boxH, 4).lineWidth(0.8).strokeColor(LINE).stroke();
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(labels[side].toUpperCase(), x + 10, y + 8, { width: sigW - 20, characterSpacing: 0.4 });
+        const so = state.signoff;
+        if (so && sigImages[side]) {
+            try {
+                doc.image(sigImages[side], x + 10, y + 22, { fit: [sigW - 20, 42], align: 'left' });
+            } catch {
+                // imagine coruptă: rămâne numele
+            }
+            doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(side === 'handed' ? so.handedName : so.receivedName), x + 10, y + boxH - 22, { width: sigW - 20 });
+            doc.fillColor(GRAY).font('Helvetica').fontSize(7.5).text(fmtDateTime(so.signedAt), x + 10, y + boxH - 11, { width: sigW - 20 });
+        } else {
+            doc.moveTo(x + 10, y + 62).lineTo(x + sigW - 10, y + 62).lineWidth(0.6).dash(2, { space: 2 }).strokeColor('#B8C1CC').stroke().undash();
+            doc.fillColor('#9AA4B1').font('Helvetica').fontSize(8).text('Not signed yet', x + 10, y + 68, { width: sigW - 20 });
+        }
+    };
+    box('handed', L);
+    box('received', L + sigW + 16);
+    doc.y = y + boxH;
+    if (state.signoff?.missingCount) {
+        doc.fillColor('#B42318').font('Helvetica').fontSize(8).text(`Closed with ${state.signoff.missingCount} item(s) not verified.`, L, doc.y + 6, { width: W });
+    }
+
+    return finish();
 }
