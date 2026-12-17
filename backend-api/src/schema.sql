@@ -127,3 +127,34 @@ CREATE TABLE IF NOT EXISTS job_items (
     UNIQUE KEY uq_job_sticker (job_id, sticker_no),
     CONSTRAINT fk_job_items_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pozele obiectelor (maxim 3 pe obiect), în baza de date ca să nu se piardă la redeploy
+CREATE TABLE IF NOT EXISTS item_photos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    item_id INT UNSIGNED NOT NULL,
+    mime VARCHAR(20) NOT NULL,
+    size_bytes INT UNSIGNED NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    created_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_item_photos_item (item_id),
+    CONSTRAINT fk_item_photos_item FOREIGN KEY (item_id) REFERENCES job_items (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cele 4 semnături ale jobului: Pickup – Customer / Carrier, Delivery – Customer / Carrier.
+-- O semnătură salvată nu se mai înlocuiește (dovadă pentru client și firmă).
+CREATE TABLE IF NOT EXISTS job_signatures (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    kind ENUM('pickup_customer', 'pickup_carrier', 'delivery_customer', 'delivery_carrier') NOT NULL,
+    signer_name VARCHAR(120) NOT NULL,
+    image MEDIUMBLOB NOT NULL,
+    agreement TEXT NULL,
+    user_id INT UNSIGNED NULL,
+    ip VARCHAR(64) NULL,
+    user_agent VARCHAR(255) NULL,
+    signed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_job_signature (job_id, kind),
+    CONSTRAINT fk_job_signatures_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

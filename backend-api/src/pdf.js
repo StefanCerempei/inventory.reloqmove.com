@@ -1,0 +1,277 @@
+// PDF-ul de inventar: antet RELOQ (fără adresă), datele jobului, tabelul obiectelor, totaluri, materiale,
+// legenda codurilor de stare, textul de acord și cele 4 semnături (Pickup / Delivery – Customer / Carrier).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import PDFDocument from 'pdfkit';
+import { CONDITION_CODES, MATERIALS, MOVE_TYPES, SERVICE_TYPES, SIGNATURE_LABELS, PICKUP_AGREEMENT, LBS_PER_CF } from './inventory.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const LOGO = path.join(here, '../assets/logo-color.png');
+
+export const COMPANY = {
+    name: 'RELOQ Moving Services LLC',
+    phone: '(508) 816-7230',
+    web: 'reloqmove.com',
+    stateLicense: 'Massachusetts License 24HG10',
+    federal: 'U.S. DOT No. 4182047 · MC No. 1623651' // doar la mutările interstatale
+};
+
+const NAVY = '#0B1F3B';
+const RED = '#E4362C';
+const GRAY = '#5F6A78';
+const LINE = '#D3D9E0';
+const TZ = 'America/New_York';
+
+const labelOf = (list, key) => list.find((x) => x.key === key)?.label || key;
+const fmtDateTime = (iso) =>
+    iso
+        ? new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
+        : '';
+const fmtDay = (ymd) => {
+    if (!ymd) return '—';
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(y, m - 1, d));
+};
+// Fonturile standard ale PDF-ului nu au toate simbolurile
+const clean = (v) => String(v ?? '').replace(/[→]/g, '->').replace(/[−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+const num = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString('en-US');
+
+/** Construiește PDF-ul (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
+export function buildInventoryPdf(job, images = {}) {
+    const doc = new PDFDocument({
+        size: 'LETTER',
+        margin: 40,
+        bufferPages: true,
+        info: { Title: `RELOQ Inventory - Request #${job.requestNo}`, Author: COMPANY.name }
+    });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+
+    const L = 40;
+    const W = doc.page.width - 80;
+    const bottom = () => doc.page.height - 56;
+    const ensure = (h) => {
+        if (doc.y + h > bottom()) {
+            doc.addPage();
+            doc.y = 40;
+        }
+    };
+    const section = (title) => {
+        ensure(50);
+        doc.moveDown(0.9);
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(10).text(title.toUpperCase(), L, doc.y, { characterSpacing: 0.6 });
+        const y = doc.y + 3;
+        doc.moveTo(L, y).lineTo(L + W, y).lineWidth(1).strokeColor(LINE).stroke();
+        doc.y = y + 7;
+    };
+
+    // ---------- Antet ----------
+    const top = 36;
+    if (fs.existsSync(LOGO)) doc.image(LOGO, L, top, { height: 40 });
+    else doc.fillColor(RED).font('Helvetica-Bold').fontSize(22).text('RELOQ', L, top);
+    const right = [COMPANY.name, COMPANY.phone, COMPANY.stateLicense];
+    if (job.moveType === 'interstate') right.push(COMPANY.federal);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(NAVY).text(right[0], L, top, { width: W, align: 'right' });
+    doc.font('Helvetica').fontSize(8.5).fillColor(GRAY);
+    for (const line of right.slice(1)) doc.text(line, L, doc.y + 1, { width: W, align: 'right' });
+    doc.y = Math.max(doc.y, top + 46) + 12;
+
+    doc.rect(L, doc.y, W, 2).fill(RED);
+    doc.y += 12;
+    const titleY = doc.y;
+    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(17).text('Household Goods Inventory', L, titleY);
+    doc.font('Helvetica').fontSize(9.5).fillColor(GRAY).text(`Request #${clean(job.requestNo)}${job.lotNo ? `   ·   LOT #${clean(job.lotNo)}` : ''}`, L, titleY + 3, {
+        width: W,
+        align: 'right'
+    });
+    doc.y = titleY + 26;
+
+    // ---------- Datele jobului (2 coloane) ----------
+    const lead = job.team.find((t) => t.lead);
+    const leftCol = [
+        ['Customer', job.customerName],
+        ['Phone', [job.customerPhone, job.customerPhone2].filter(Boolean).join(' · ') || '—'],
+        ['Email', job.customerEmail || '—'],
+        ['Pickup', job.pickupAddress || '—'],
+        ['Delivery', job.deliveryAddress || '—']
+    ];
+    const rightCol = [
+        ['Move date', fmtDay(job.moveDate)],
+        ['Service', labelOf(SERVICE_TYPES, job.serviceType)],
+        ['Move type', labelOf(MOVE_TYPES, job.moveType)],
+        ['Storage in Transit', job.storageInTransit ? 'Yes' : 'No'],
+        ['Stickers', `${job.stickerColor || 'Any color'}, from #${job.stickerStart}`],
+        ['Crew lead', lead ? lead.fullName : '—']
+    ];
+    const colW = (W - 20) / 2;
+    const drawPairs = (pairs, x) => {
+        let y = doc.y;
+        for (const [k, v] of pairs) {
+            doc.fillColor(GRAY).font('Helvetica').fontSize(8.5).text(k, x, y, { width: 82 });
+            doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(v), x + 84, y, { width: colW - 84 });
+            y = Math.max(doc.y, y + 11) + 3;
+        }
+        return y;
+    };
+    const startY = doc.y;
+    const yLeft = drawPairs(leftCol, L);
+    doc.y = startY;
+    const yRight = drawPairs(rightCol, L + colW + 20);
+    doc.y = Math.max(yLeft, yRight);
+
+    // ---------- Tabelul obiectelor ----------
+    section('Inventory');
+    const cols = [
+        { key: 'sticker', title: 'No.', w: 40 },
+        { key: 'name', title: 'Item', w: 140 },
+        { key: 'size', title: 'Size', w: 30 },
+        { key: 'pack', title: 'Packed', w: 40 },
+        { key: 'cond', title: 'Condition', w: 72 },
+        { key: 'wrap', title: 'Protection', w: 66 },
+        { key: 'cf', title: 'CF', w: 34, align: 'right' },
+        { key: 'notes', title: 'Notes', w: 0 }
+    ];
+    cols[cols.length - 1].w = W - cols.reduce((s, c) => s + c.w, 0);
+    const header = () => {
+        ensure(24);
+        const y = doc.y;
+        doc.rect(L, y, W, 16).fill('#EEF1F5');
+        let x = L;
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(7.5);
+        for (const c of cols) {
+            doc.text(c.title.toUpperCase(), x + 4, y + 5, { width: c.w - 8, align: c.align || 'left' });
+            x += c.w;
+        }
+        doc.y = y + 16;
+    };
+    header();
+    const WRAP = { blanket: 'Blanket', carton: 'Carton', crate: 'Crate' };
+    job.items.forEach((it, idx) => {
+        const values = {
+            sticker: String(it.stickerNo),
+            name: it.name + (it.photoIds.length ? `  (${it.photoIds.length} photo${it.photoIds.length > 1 ? 's' : ''})` : ''),
+            size: it.size || '',
+            pack: it.packedBy || '',
+            cond: it.conditions.join(' '),
+            wrap: WRAP[it.wrap] || '',
+            cf: it.voided ? 'VOID' : num(it.cf),
+            notes: it.notes || ''
+        };
+        doc.font('Helvetica').fontSize(8.5);
+        const h = Math.max(...cols.map((c) => doc.heightOfString(clean(values[c.key]), { width: c.w - 8 }))) + 8;
+        if (doc.y + h > bottom()) {
+            doc.addPage();
+            doc.y = 40;
+            header();
+        }
+        const y = doc.y;
+        if (idx % 2 === 1) doc.rect(L, y, W, h).fill('#F8FAFC');
+        let x = L;
+        for (const c of cols) {
+            doc.fillColor(it.voided ? '#9AA4B1' : c.key === 'sticker' ? NAVY : '#111827')
+                .font(c.key === 'sticker' || (c.key === 'cf' && it.voided) ? 'Helvetica-Bold' : 'Helvetica')
+                .fontSize(8.5)
+                .text(clean(values[c.key]), x + 4, y + 4, { width: c.w - 8, align: c.align || 'left' });
+            x += c.w;
+        }
+        if (it.voided) doc.moveTo(L + 4, y + h / 2).lineTo(L + cols[0].w + cols[1].w - 6, y + h / 2).lineWidth(0.6).strokeColor('#9AA4B1').stroke();
+        doc.y = y + h;
+        doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(0.4).strokeColor(LINE).stroke();
+    });
+    if (!job.items.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text('No items.', L, doc.y + 6);
+
+    // ---------- Totaluri și materiale ----------
+    ensure(70);
+    doc.moveDown(0.8);
+    const boxY = doc.y;
+    const boxW = (W - 20) / 3;
+    [
+        [`${job.totals.items}`, job.totals.items === 1 ? 'item' : 'items'],
+        [`${num(job.totals.cf)} CF`, 'total volume'],
+        [`${job.totals.weight.toLocaleString('en-US')} lbs`, `estimated weight (${LBS_PER_CF} lbs / CF)`]
+    ].forEach(([v, l], i) => {
+        const x = L + i * (boxW + 10);
+        doc.roundedRect(x, boxY, boxW, 40, 4).lineWidth(0.8).strokeColor(LINE).stroke();
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13).text(v, x + 10, boxY + 7, { width: boxW - 20 });
+        doc.fillColor(GRAY).font('Helvetica').fontSize(8).text(l, x + 10, boxY + 25, { width: boxW - 20 });
+    });
+    doc.y = boxY + 40;
+    if (job.totals.voided) doc.fillColor(GRAY).font('Helvetica').fontSize(8).text(`${job.totals.voided} voided item(s) are listed for the record and not counted.`, L, doc.y + 5);
+
+    const used = MATERIALS.filter((m) => job.materials[m.key] > 0);
+    section('Packing materials');
+    if (!used.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text('None recorded.', L, doc.y);
+    else {
+        const per = 4;
+        const cw = W / per;
+        used.forEach((m, i) => {
+            if (i % per === 0) {
+                if (i) doc.y += 14;
+                ensure(16);
+            }
+            const y = doc.y;
+            doc.fillColor('#111827').font('Helvetica').fontSize(9).text(`${m.label}: `, L + (i % per) * cw, y, { continued: true }).font('Helvetica-Bold').text(String(job.materials[m.key]));
+            doc.y = y;
+        });
+        doc.y += 14;
+    }
+
+    // ---------- Legenda codurilor ----------
+    section('Condition codes');
+    doc.fillColor(GRAY).font('Helvetica').fontSize(8).text(
+        CONDITION_CODES.map((c) => `${c.code} = ${c.label}`).join('   ·   ') + '   ·   PBO = Packed by Owner   ·   PBC = Packed by Carrier',
+        L,
+        doc.y,
+        { width: W, lineGap: 2 }
+    );
+
+    // ---------- Acord și semnături ----------
+    section('Customer agreement at pickup');
+    doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(PICKUP_AGREEMENT, L, doc.y, { width: W, lineGap: 2 });
+
+    const boxH = 92;
+    ensure(boxH * 2 + 60); // titlul secțiunii rămâne pe aceeași pagină cu semnăturile
+    section('Signatures');
+    const sigW = (W - 16) / 2;
+    const sigBox = (kind, x, y) => {
+        const s = job.signatures[kind];
+        doc.roundedRect(x, y, sigW, boxH, 4).lineWidth(0.8).strokeColor(LINE).stroke();
+        doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(SIGNATURE_LABELS[kind].toUpperCase(), x + 10, y + 8, { width: sigW - 20, characterSpacing: 0.4 });
+        if (s && images[kind]) {
+            try {
+                doc.image(images[kind], x + 10, y + 22, { fit: [sigW - 20, 42], align: 'left' });
+            } catch {
+                // imagine coruptă: rămâne doar numele
+            }
+            doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8.5).text(clean(s.name), x + 10, y + boxH - 22, { width: sigW - 20 });
+            doc.fillColor(GRAY).font('Helvetica').fontSize(7.5).text(fmtDateTime(s.signedAt), x + 10, y + boxH - 11, { width: sigW - 20 });
+        } else {
+            doc.moveTo(x + 10, y + 62).lineTo(x + sigW - 10, y + 62).lineWidth(0.6).dash(2, { space: 2 }).strokeColor('#B8C1CC').stroke().undash();
+            doc.fillColor('#9AA4B1').font('Helvetica').fontSize(8).text('Not signed yet', x + 10, y + 68, { width: sigW - 20 });
+        }
+    };
+    ensure(boxH * 2 + 20);
+    let y = doc.y;
+    sigBox('pickup_customer', L, y);
+    sigBox('pickup_carrier', L + sigW + 16, y);
+    y += boxH + 10;
+    sigBox('delivery_customer', L, y);
+    sigBox('delivery_carrier', L + sigW + 16, y);
+    doc.y = y + boxH;
+
+    // ---------- Subsol pe fiecare pagină ----------
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+        doc.switchToPage(i);
+        doc.page.margins.bottom = 0; // altfel textul din subsol ar deschide o pagină nouă
+        const fy = doc.page.height - 36;
+        doc.fillColor('#9AA4B1').font('Helvetica').fontSize(7.5);
+        doc.text(`${COMPANY.name} · ${COMPANY.phone} · ${COMPANY.web}`, L, fy, { width: W / 2, lineBreak: false });
+        doc.text(`Request #${clean(job.requestNo)} · Page ${i - range.start + 1} of ${range.count}`, L + W / 2, fy, { width: W / 2, align: 'right', lineBreak: false });
+    }
+
+    doc.end();
+    return done;
+}

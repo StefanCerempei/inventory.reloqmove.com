@@ -50,7 +50,7 @@ app.use('/email-logo.png', (_req, res, next) => {
     next();
 });
 
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '2mb' })); // semnăturile vin ca PNG în JSON
 app.use(cookieParser());
 app.use('/api', loadUser);
 

@@ -20,6 +20,19 @@ async function request(path, { method = 'GET', body } = {}) {
     return data;
 }
 
+/** Încărcarea unei poze: octeții imaginii direct în corpul cererii. */
+async function uploadImage(path, blob) {
+    let res;
+    try {
+        res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+    } catch {
+        throw new Error('No connection. Check your internet and try again.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'This photo is too large.' : 'The photo could not be uploaded.'));
+    return data;
+}
+
 export const api = {
     me: () => request('/auth/me'),
     login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
@@ -46,5 +59,12 @@ export const api = {
     addItem: (id, data) => request(`/jobs/${id}/items`, { method: 'POST', body: data }),
     updateItem: (id, itemId, data) => request(`/jobs/${id}/items/${itemId}`, { method: 'PUT', body: data }),
     voidItem: (id, itemId, voided) => request(`/jobs/${id}/items/${itemId}/void`, { method: 'POST', body: { voided } }),
-    saveMaterials: (id, materials) => request(`/jobs/${id}/materials`, { method: 'PUT', body: { materials } })
+    saveMaterials: (id, materials) => request(`/jobs/${id}/materials`, { method: 'PUT', body: { materials } }),
+    addPhoto: (id, itemId, blob) => uploadImage(`/jobs/${id}/items/${itemId}/photos`, blob),
+    deletePhoto: (id, photoId) => request(`/jobs/${id}/photos/${photoId}`, { method: 'DELETE' }),
+    signPickup: (id, data) => request(`/jobs/${id}/sign-pickup`, { method: 'POST', body: data })
 };
+
+export const photoUrl = (jobId, photoId) => `/api/jobs/${jobId}/photos/${photoId}`;
+export const signatureUrl = (jobId, kind) => `/api/jobs/${jobId}/signatures/${kind}`;
+export const pdfUrl = (jobId, download) => `/api/jobs/${jobId}/inventory.pdf${download ? '?download=1' : ''}`;

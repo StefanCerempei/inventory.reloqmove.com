@@ -15,8 +15,12 @@ import {
     CONDITION_SET,
     MATERIALS,
     MATERIAL_KEYS,
+    SIGNATURE_KINDS,
+    PICKUP_AGREEMENT,
     round2
 } from '../inventory.js';
+import { detectImage, rawImageBody, MAX_ITEM_PHOTOS, parseSignature } from '../media.js';
+import { buildInventoryPdf } from '../pdf.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -48,6 +52,7 @@ function itemDto(row) {
         cf: Number(row.cf),
         notes: row.notes || '',
         voided: Boolean(row.voided),
+        photoIds: row.photoIds || [],
         createdAt: new Date(row.created_at).toISOString()
     };
 }
@@ -112,18 +117,31 @@ async function stagesOf(jobId) {
 }
 
 async function itemsOf(jobId) {
-    const [rows] = await pool.query('SELECT * FROM job_items WHERE job_id = ? ORDER BY sticker_no', [jobId]);
-    return rows.map(itemDto);
+    const [[rows], [photos]] = await Promise.all([
+        pool.query('SELECT * FROM job_items WHERE job_id = ? ORDER BY sticker_no', [jobId]),
+        pool.query('SELECT id, item_id FROM item_photos WHERE job_id = ? ORDER BY id', [jobId])
+    ]);
+    return rows.map((r) => itemDto({ ...r, photoIds: photos.filter((p) => p.item_id === r.id).map((p) => p.id) }));
+}
+
+/** Semnăturile (fără imagine): cine, când. */
+async function signaturesOf(jobId) {
+    const [rows] = await pool.query('SELECT kind, signer_name, signed_at FROM job_signatures WHERE job_id = ?', [jobId]);
+    const out = Object.fromEntries(SIGNATURE_KINDS.map((k) => [k, null]));
+    for (const r of rows) out[r.kind] = { name: r.signer_name, signedAt: new Date(r.signed_at).toISOString() };
+    return out;
 }
 
 /** Jobul complet, pentru pagina jobului. */
 async function fullJob(row) {
-    const [team, stages, items] = await Promise.all([teamOf([row.id]), stagesOf(row.id), itemsOf(row.id)]);
+    const [team, stages, items, signatures] = await Promise.all([teamOf([row.id]), stagesOf(row.id), itemsOf(row.id), signaturesOf(row.id)]);
     const nextSticker = items.length ? Math.max(...items.map((i) => i.stickerNo)) + 1 : row.sticker_start;
     return jobDto(row, {
         team: team.get(row.id) || [],
         stages,
         items,
+        signatures,
+        inventoryLocked: Boolean(signatures.pickup_customer),
         materials: parseMaterials(row.materials),
         totals: totalsOf(items),
         nextSticker
@@ -153,6 +171,25 @@ function ensureEditable(row, res) {
     return true;
 }
 
+/** Inventarul de la preluare nu se mai schimbă după ce clientul l-a semnat. */
+async function ensureInventoryOpen(row, res) {
+    if (!ensureEditable(row, res)) return false;
+    const [[signed]] = await pool.query("SELECT 1 AS ok FROM job_signatures WHERE job_id = ? AND kind = 'pickup_customer'", [row.id]);
+    if (signed) {
+        res.status(409).json({ error: 'The pickup inventory is already signed and can no longer be changed.' });
+        return false;
+    }
+    return true;
+}
+
+/** Prima modificare a inventarului pornește etapa Pickup / Loading. */
+async function startPickup(jobId) {
+    await pool.query(
+        "UPDATE job_stages SET status = 'in_progress', started_at = NOW() WHERE job_id = ? AND kind = 'pickup' AND status = 'pending'",
+        [jobId]
+    );
+}
+
 function firstIssue(parsed, labels = {}) {
     const issue = parsed.error.issues[0];
     const field = issue?.path?.[0];
@@ -170,6 +207,7 @@ router.get('/meta', async (_req, res) => {
         conditionCodes: CONDITION_CODES,
         materials: MATERIALS,
         lbsPerCf: LBS_PER_CF,
+        pickupAgreement: PICKUP_AGREEMENT,
         catalog: catalog.map((c) => ({ ...c, cf: Number(c.cf) }))
     });
 });
@@ -490,7 +528,7 @@ async function stickerTaken(jobId, stickerNo, exceptId = 0) {
 
 router.post('/:id/items', async (req, res) => {
     const row = await loadJob(req, res);
-    if (!row || !ensureEditable(row, res)) return;
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
     const parsed = itemSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, ITEM_LABELS) });
     const d = parsed.data;
@@ -501,6 +539,7 @@ router.post('/:id/items', async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [row.id, ...itemValues(d), req.user.id]
     );
+    await startPickup(row.id);
     await audit(req.user.id, 'item_added', 'job', row.id, { itemId: result.insertId, sticker: d.stickerNo, name: d.name });
     res.status(201).json({ job: await fullJob(row) });
 });
@@ -513,7 +552,7 @@ async function loadItem(row, req, res) {
 
 router.put('/:id/items/:itemId', async (req, res) => {
     const row = await loadJob(req, res);
-    if (!row || !ensureEditable(row, res)) return;
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
     const item = await loadItem(row, req, res);
     if (!item) return;
     const parsed = itemSchema.safeParse(req.body);
@@ -533,7 +572,7 @@ router.put('/:id/items/:itemId', async (req, res) => {
 /** Anulare / reactivare: obiectul anulat rămâne în listă, tăiat (nu se șterge niciodată). */
 router.post('/:id/items/:itemId/void', async (req, res) => {
     const row = await loadJob(req, res);
-    if (!row || !ensureEditable(row, res)) return;
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
     const item = await loadItem(row, req, res);
     if (!item) return;
     const voided = Boolean(req.body?.voided);
@@ -546,12 +585,154 @@ router.post('/:id/items/:itemId/void', async (req, res) => {
 
 router.put('/:id/materials', async (req, res) => {
     const row = await loadJob(req, res);
-    if (!row || !ensureEditable(row, res)) return;
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
     const input = req.body?.materials || {};
     const clean = Object.fromEntries(MATERIAL_KEYS.map((k) => [k, Math.min(9999, Math.max(0, Math.floor(Number(input[k]) || 0)))]));
     await pool.query('UPDATE jobs SET materials = ? WHERE id = ?', [JSON.stringify(clean), row.id]);
+    await startPickup(row.id);
     await audit(req.user.id, 'materials_updated', 'job', row.id, clean);
     res.json({ job: await fullJob({ ...row, materials: JSON.stringify(clean) }) });
+});
+
+// ---------- Pozele obiectelor ----------
+
+router.post('/:id/items/:itemId/photos', rawImageBody, async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
+    const item = await loadItem(row, req, res);
+    if (!item) return;
+    const body = Buffer.isBuffer(req.body) ? req.body : null;
+    const mime = detectImage(body);
+    if (!mime) return res.status(415).json({ error: 'Only JPG, PNG or WebP photos are supported.' });
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        await conn.query('SELECT id FROM job_items WHERE id = ? FOR UPDATE', [item.id]);
+        const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM item_photos WHERE item_id = ?', [item.id]);
+        if (Number(n) >= MAX_ITEM_PHOTOS) {
+            await conn.rollback();
+            return res.status(409).json({ error: `Up to ${MAX_ITEM_PHOTOS} photos per item.` });
+        }
+        await conn.query('INSERT INTO item_photos (job_id, item_id, mime, size_bytes, data, created_by) VALUES (?, ?, ?, ?, ?, ?)', [
+            row.id,
+            item.id,
+            mime,
+            body.length,
+            body,
+            req.user.id
+        ]);
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        throw err;
+    } finally {
+        conn.release();
+    }
+    await startPickup(row.id);
+    await audit(req.user.id, 'photo_added', 'job', row.id, { itemId: item.id, sticker: item.sticker_no });
+    res.status(201).json({ job: await fullJob(row) });
+});
+
+router.get('/:id/photos/:photoId', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    const [[photo]] = await pool.query('SELECT mime, data FROM item_photos WHERE id = ? AND job_id = ?', [Number(req.params.photoId) || 0, row.id]);
+    if (!photo) return res.status(404).json({ error: 'Photo not found.' });
+    res.set({ 'Content-Type': photo.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.send(photo.data);
+});
+
+router.delete('/:id/photos/:photoId', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
+    const [result] = await pool.query('DELETE FROM item_photos WHERE id = ? AND job_id = ?', [Number(req.params.photoId) || 0, row.id]);
+    if (!result.affectedRows) return res.status(404).json({ error: 'Photo not found.' });
+    await audit(req.user.id, 'photo_deleted', 'job', row.id, { photoId: Number(req.params.photoId) });
+    res.json({ job: await fullJob(row) });
+});
+
+// ---------- Semnăturile de la preluare ----------
+
+const pickupSignSchema = z.object({
+    customerName: z.string().trim().min(2).max(120),
+    customerSignature: z.string().max(800000),
+    carrierName: z.string().trim().min(2).max(120),
+    carrierSignature: z.string().max(800000),
+    accepted: z.literal(true)
+});
+
+/** Clientul și șoferul semnează inventarul de la preluare (amândoi, deodată). Inventarul se blochează. */
+router.post('/:id/sign-pickup', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !(await ensureInventoryOpen(row, res))) return;
+    const parsed = pickupSignSchema.safeParse(req.body);
+    if (!parsed.success)
+        return res.status(400).json({
+            error: firstIssue(parsed, {
+                customerName: "Enter the customer's name.",
+                carrierName: "Enter the driver's name.",
+                accepted: 'The customer must agree to the inventory.'
+            })
+        });
+    const d = parsed.data;
+    const customerImg = parseSignature(d.customerSignature);
+    const carrierImg = parseSignature(d.carrierSignature);
+    if (!customerImg || !carrierImg) return res.status(400).json({ error: 'Both signatures are required.' });
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM job_items WHERE job_id = ? AND voided = 0', [row.id]);
+    if (!Number(n)) return res.status(400).json({ error: 'Add at least one item before signing.' });
+
+    const ip = req.ip || null;
+    const ua = String(req.get('user-agent') || '').slice(0, 255);
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        await conn.query(
+            `INSERT INTO job_signatures (job_id, kind, signer_name, image, agreement, user_id, ip, user_agent) VALUES
+             (?, 'pickup_customer', ?, ?, ?, ?, ?, ?), (?, 'pickup_carrier', ?, ?, NULL, ?, ?, ?)`,
+            [row.id, d.customerName, customerImg, PICKUP_AGREEMENT, req.user.id, ip, ua, row.id, d.carrierName, carrierImg, req.user.id, ip, ua]
+        );
+        await conn.query(
+            "UPDATE job_stages SET status = 'done', started_at = COALESCE(started_at, NOW()), completed_at = NOW() WHERE job_id = ? AND kind = 'pickup'",
+            [row.id]
+        );
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'The pickup inventory is already signed.' });
+        throw err;
+    } finally {
+        conn.release();
+    }
+    await audit(req.user.id, 'pickup_signed', 'job', row.id, { customer: d.customerName, carrier: d.carrierName });
+    res.json({ job: await fullJob(row) });
+});
+
+router.get('/:id/signatures/:kind', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    if (!SIGNATURE_KINDS.includes(req.params.kind)) return res.status(404).end();
+    const [[sig]] = await pool.query('SELECT image FROM job_signatures WHERE job_id = ? AND kind = ?', [row.id, req.params.kind]);
+    if (!sig) return res.status(404).end();
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
+    res.send(sig.image);
+});
+
+// ---------- PDF-ul de inventar ----------
+
+router.get('/:id/inventory.pdf', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    const job = await fullJob(row);
+    const [sigRows] = await pool.query('SELECT kind, image FROM job_signatures WHERE job_id = ?', [row.id]);
+    const images = Object.fromEntries(sigRows.map((r) => [r.kind, r.image]));
+    const pdf = await buildInventoryPdf(job, images);
+    const name = `RELOQ-Inventory-${String(job.requestNo).replace(/[^A-Za-z0-9_-]+/g, '-')}.pdf`;
+    res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`,
+        'Cache-Control': 'private, no-store'
+    });
+    res.send(pdf);
 });
 
 export default router;

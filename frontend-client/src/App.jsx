@@ -7,6 +7,7 @@ import AppShell from './components/AppShell';
 import JobsPage from './pages/JobsPage';
 import JobFormPage from './pages/JobFormPage';
 import JobPage from './pages/JobPage';
+import SignPickupPage from './pages/SignPickupPage';
 import OfficeDashboard from './pages/OfficeDashboard';
 import TeamPage from './pages/TeamPage';
 import ProfilePage from './pages/ProfilePage';
@@ -42,6 +43,7 @@ const App = () => (
                 <Route path="/jobs/new" element={<Protected><JobFormPage /></Protected>} />
                 <Route path="/jobs/:id" element={<Protected><JobPage /></Protected>} />
                 <Route path="/jobs/:id/edit" element={<Protected><JobFormPage /></Protected>} />
+                <Route path="/jobs/:id/sign" element={<Protected><SignPickupPage /></Protected>} />
                 <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
 
                 <Route path="/office" element={<Protected roles={OFFICE}><OfficeDashboard /></Protected>} />

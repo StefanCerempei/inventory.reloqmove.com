@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { WRAPS } from '../lib/jobs';
+import { photoUrl } from '../api/client';
+import { compressImage } from '../utils/photos';
+
+const MAX_PHOTOS = 3;
 
 const SIZES = ['S', 'M', 'L', 'XL'];
 
@@ -31,9 +35,15 @@ const fromItem = (item, stickerNo) => ({
  * Fereastra de adăugare / editare a unui obiect: căutare în catalog (sau scris de mână), sticker, mărime,
  * PBO / PBC, coduri de stare (mai multe), ambalare, volum CF și note.
  * mode: { type: 'new' } | { type: 'edit', item } | { type: 'copy', item }
+ * Pozele: la un obiect existent se încarcă imediat; la unul nou se încarcă după salvare.
+ * readOnly: inventarul e semnat — doar vizualizare (inclusiv pozele).
  */
-const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClose }) => {
+const ItemSheet = ({ mode, meta, jobId, nextSticker, photoIds = [], readOnly, onSave, onVoid, onDuplicate, onAddPhoto, onDeletePhoto, onClose }) => {
     const editing = mode.type === 'edit';
+    const [pending, setPending] = useState([]); // poze alese pentru un obiect nou: { id, blob, url }
+    const [photoBusy, setPhotoBusy] = useState(false);
+    const fileRef = useRef(null);
+    useEffect(() => () => pending.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
     const [f, setF] = useState(() =>
         mode.type === 'edit' ? fromItem(mode.item) : mode.type === 'copy' ? fromItem(mode.item, nextSticker) : blank(nextSticker)
     );
@@ -44,7 +54,7 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
     const nameRef = useRef(null);
 
     useEffect(() => {
-        if (!editing) nameRef.current?.focus();
+        if (!editing && !readOnly) nameRef.current?.focus();
         const onKey = (e) => e.key === 'Escape' && onClose();
         window.addEventListener('keydown', onKey);
         document.body.style.overflow = 'hidden';
@@ -52,7 +62,7 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
             window.removeEventListener('keydown', onKey);
             document.body.style.overflow = '';
         };
-    }, [editing, onClose]);
+    }, [editing, readOnly, onClose]);
 
     const set = (key, value) => setF((x) => ({ ...x, [key]: value }));
 
@@ -77,8 +87,10 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
         setBusy(true);
         setError('');
         try {
-            await onSave({ ...f, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext);
+            await onSave({ ...f, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext, pending.map((p) => p.blob));
             if (addNext) {
+                pending.forEach((p) => URL.revokeObjectURL(p.url));
+                setPending([]);
                 setF(blank(Number(f.stickerNo) + 1));
                 setBusy(false);
                 nameRef.current?.focus();
@@ -89,7 +101,41 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
         }
     };
 
-    const title = editing ? `Sticker #${mode.item.stickerNo}` : mode.type === 'copy' ? 'Duplicate item' : 'Add item';
+    const photoCount = editing ? photoIds.length : pending.length;
+    const choosePhotos = async (e) => {
+        const files = [...(e.target.files || [])];
+        e.target.value = '';
+        if (!files.length) return;
+        const room = MAX_PHOTOS - photoCount;
+        if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos per item.`);
+        setPhotoBusy(true);
+        try {
+            for (const file of files.slice(0, room)) {
+                const blob = await compressImage(file);
+                if (editing) await onAddPhoto(mode.item, blob);
+                else setPending((list) => [...list, { id: `${Date.now()}-${Math.random()}`, blob, url: URL.createObjectURL(blob) }]);
+            }
+            if (files.length <= room) setError('');
+        } catch (err) {
+            setError(err.message);
+        }
+        setPhotoBusy(false);
+    };
+    const removePhoto = async (photo) => {
+        if (!editing) {
+            URL.revokeObjectURL(photo.url);
+            return setPending((list) => list.filter((p) => p.id !== photo.id));
+        }
+        if (!window.confirm('Delete this photo?')) return;
+        try {
+            await onDeletePhoto(photo.id);
+        } catch (err) {
+            setError(err.message);
+        }
+    };
+    const thumbs = editing ? photoIds.map((id) => ({ id, url: photoUrl(jobId, id) })) : pending;
+
+    const title = readOnly ? `Sticker #${mode.item.stickerNo}` : editing ? `Sticker #${mode.item.stickerNo}` : mode.type === 'copy' ? 'Duplicate item' : 'Add item';
 
     return (
         <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -109,6 +155,7 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
                     }}
                     noValidate
                 >
+                    <fieldset className="plain" disabled={readOnly}>
                     <div className="item-top">
                         <label className="field sticker-field">
                             <span>Sticker #</span>
@@ -220,10 +267,38 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
                         <span>Notes</span>
                         <textarea rows={2} maxLength={500} value={f.notes} onChange={(e) => set('notes', e.target.value)} />
                     </label>
+                    </fieldset>
+
+                    <div className="field">
+                        <span>
+                            Photos ({photoCount}/{MAX_PHOTOS})
+                        </span>
+                        <div className="photo-row">
+                            {thumbs.map((p) => (
+                                <div key={p.id} className="photo-thumb">
+                                    <a href={p.url} target="_blank" rel="noreferrer">
+                                        <img src={p.url} alt="Item photo" />
+                                    </a>
+                                    {!readOnly && (
+                                        <button type="button" aria-label="Delete photo" onClick={() => removePhoto(p)}>
+                                            ×
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                            {!readOnly && photoCount < MAX_PHOTOS && (
+                                <button type="button" className="photo-add" onClick={() => fileRef.current?.click()} disabled={photoBusy}>
+                                    {photoBusy ? 'Uploading…' : '+ Photo'}
+                                </button>
+                            )}
+                            {readOnly && photoCount === 0 && <span className="muted small">No photos.</span>}
+                        </div>
+                        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={choosePhotos} />
+                    </div>
 
                     {error && <p className="form-error" role="alert">{error}</p>}
 
-                    <div className="sheet-actions">
+                    {!readOnly && <div className="sheet-actions">
                         <button type="submit" className="btn primary" disabled={busy}>
                             {busy ? 'Saving…' : editing ? 'Save' : 'Add item'}
                         </button>
@@ -242,7 +317,7 @@ const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClo
                                 </button>
                             </>
                         )}
-                    </div>
+                    </div>}
                 </form>
             </div>
         </div>

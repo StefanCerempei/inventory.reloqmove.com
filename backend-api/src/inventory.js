@@ -153,4 +153,18 @@ export const CATALOG_SEED = [
     ['Plastic tote', 'Boxes', 3, 'S']
 ];
 
+export const SIGNATURE_KINDS = ['pickup_customer', 'pickup_carrier', 'delivery_customer', 'delivery_carrier'];
+export const SIGNATURE_LABELS = {
+    pickup_customer: 'Pickup – Customer',
+    pickup_carrier: 'Pickup – Carrier',
+    delivery_customer: 'Delivery – Customer',
+    delivery_carrier: 'Delivery – Carrier'
+};
+
+/** Textul de acord pe care clientul îl semnează la preluare (îl va confirma Dan). */
+export const PICKUP_AGREEMENT =
+    'I have reviewed this inventory. The items listed, their sticker numbers and their described condition at pickup are correct and complete. ' +
+    'I understand that items not listed on this inventory were not received by RELOQ Moving Services LLC, and that this inventory will be used ' +
+    'to verify every item at delivery.';
+
 export const round2 = (n) => Math.round(Number(n) * 100) / 100;

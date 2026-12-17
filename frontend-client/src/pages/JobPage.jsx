@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, pdfUrl } from '../api/client';
 import { fmtCf, fmtDay, fmtLbs, labelOf, STAGE_STATUS, useMeta, WRAPS } from '../lib/jobs';
 import ItemSheet from '../components/ItemSheet';
 import MaterialsCard from '../components/MaterialsCard';
@@ -41,12 +41,28 @@ const JobPage = () => {
     if (!job || !meta) return <p className="muted page">Loading…</p>;
 
     const locked = job.status === 'archived';
+    const signed = job.inventoryLocked; // inventarul de la preluare e semnat: doar vizualizare
+    const readOnly = locked || signed;
 
-    const saveItem = async (data, addNext) => {
-        const res = sheet.type === 'edit' ? await api.updateItem(job.id, sheet.item.id, data) : await api.addItem(job.id, data);
+    const saveItem = async (data, addNext, photos = []) => {
+        let res = sheet.type === 'edit' ? await api.updateItem(job.id, sheet.item.id, data) : await api.addItem(job.id, data);
         setJob(res.job);
+        if (photos.length) {
+            const created = res.job.items.find((i) => i.stickerNo === data.stickerNo);
+            try {
+                for (const blob of photos) {
+                    res = await api.addPhoto(job.id, created.id, blob);
+                    setJob(res.job);
+                }
+            } catch (e) {
+                setSheet({ type: 'edit', item: created });
+                throw new Error(`Item saved, but a photo failed: ${e.message}`);
+            }
+        }
         if (!addNext) setSheet(null);
     };
+    const addPhoto = async (item, blob) => setJob((await api.addPhoto(job.id, item.id, blob)).job);
+    const deletePhoto = async (photoId) => setJob((await api.deletePhoto(job.id, photoId)).job);
     const voidItem = async (item) => {
         if (!item.voided && !window.confirm(`Void sticker #${item.stickerNo} (${item.name})? It stays on the list, crossed out.`)) return;
         const res = await api.voidItem(job.id, item.id, !item.voided);
@@ -85,6 +101,9 @@ const JobPage = () => {
                     </div>
                 </div>
                 <div className="row">
+                    <a href={pdfUrl(job.id)} target="_blank" rel="noreferrer" className="btn ghost small">
+                        Inventory PDF
+                    </a>
                     {!locked && (
                         <Link to={`/jobs/${job.id}/edit`} className="btn ghost small">
                             Edit job
@@ -102,6 +121,16 @@ const JobPage = () => {
                         ))}
                 </div>
             </header>
+
+            {signed && (
+                <div className="signed-banner">
+                    <strong>Pickup inventory signed</strong>
+                    <span>
+                        Customer: {job.signatures.pickup_customer.name} · Carrier: {job.signatures.pickup_carrier?.name} ·{' '}
+                        {new Date(job.signatures.pickup_customer.signedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </span>
+                </div>
+            )}
 
             <div className="job-layout">
                 <div className="job-main">
@@ -123,7 +152,7 @@ const JobPage = () => {
                     <div className="card inventory">
                         <div className="card-head">
                             <h2>Inventory</h2>
-                            {!locked && (
+                            {!readOnly && (
                                 <button type="button" className="btn primary small" onClick={() => setSheet({ type: 'new' })}>
                                     + Add item
                                 </button>
@@ -151,7 +180,7 @@ const JobPage = () => {
                             <ul className="item-list">
                                 {items.map((i) => (
                                     <li key={i.id}>
-                                        <button type="button" className={`item-row ${i.voided ? 'voided' : ''}`} onClick={() => !locked && setSheet({ type: 'edit', item: i })} disabled={locked}>
+                                        <button type="button" className={`item-row ${i.voided ? 'voided' : ''}`} onClick={() => setSheet({ type: 'edit', item: i })}>
                                             <span className="sticker">{i.stickerNo}</span>
                                             <span className="item-text">
                                                 <strong>{i.name}</strong>
@@ -160,6 +189,11 @@ const JobPage = () => {
                                                     {i.notes && <em> — {i.notes}</em>}
                                                 </span>
                                             </span>
+                                            {i.photoIds.length > 0 && (
+                                                <span className="item-photos" title={`${i.photoIds.length} photo(s)`}>
+                                                    {i.photoIds.length} 📷
+                                                </span>
+                                            )}
                                             <span className="item-cf">{i.voided ? 'Void' : `${fmtCf(i.cf)} CF`}</span>
                                         </button>
                                     </li>
@@ -169,7 +203,19 @@ const JobPage = () => {
                         )}
                     </div>
 
-                    <MaterialsCard meta={meta} materials={job.materials} disabled={locked} onSave={async (m) => setJob((await api.saveMaterials(job.id, m)).job)} />
+                    {!readOnly && job.totals.items > 0 && (
+                        <div className="sign-cta">
+                            <div>
+                                <strong>Inventory done?</strong>
+                                <span>Review it with the customer, then both of you sign.</span>
+                            </div>
+                            <Link to={`/jobs/${job.id}/sign`} className="btn primary">
+                                Review &amp; sign
+                            </Link>
+                        </div>
+                    )}
+
+                    <MaterialsCard meta={meta} materials={job.materials} disabled={readOnly} onSave={async (m) => setJob((await api.saveMaterials(job.id, m)).job)} />
                 </div>
 
                 <aside className="job-side">
@@ -244,7 +290,7 @@ const JobPage = () => {
                 </aside>
             </div>
 
-            {!locked && !sheet && (
+            {!readOnly && !sheet && (
                 <button type="button" className="fab" onClick={() => setSheet({ type: 'new' })}>
                     + Add item
                 </button>
@@ -255,6 +301,11 @@ const JobPage = () => {
                     key={sheet.type + (sheet.item?.id || '') + (sheet.type === 'copy' ? 'c' : '')}
                     mode={sheet}
                     meta={meta}
+                    jobId={job.id}
+                    readOnly={readOnly}
+                    photoIds={sheet.item ? job.items.find((i) => i.id === sheet.item.id)?.photoIds : []}
+                    onAddPhoto={addPhoto}
+                    onDeletePhoto={deletePhoto}
                     nextSticker={job.nextSticker}
                     onSave={saveItem}
                     onVoid={voidItem}
