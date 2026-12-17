@@ -4,7 +4,9 @@ import { AuthProvider, useAuth, homeFor } from './context/AuthContext';
 import LoginPage from './pages/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages';
 import AppShell from './components/AppShell';
-import MyJobsPage from './pages/MyJobsPage';
+import JobsPage from './pages/JobsPage';
+import JobFormPage from './pages/JobFormPage';
+import JobPage from './pages/JobPage';
 import OfficeDashboard from './pages/OfficeDashboard';
 import TeamPage from './pages/TeamPage';
 import ProfilePage from './pages/ProfilePage';
@@ -36,7 +38,10 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-                <Route path="/jobs" element={<Protected roles={['driver', ...OFFICE]}><MyJobsPage /></Protected>} />
+                <Route path="/jobs" element={<Protected><JobsPage /></Protected>} />
+                <Route path="/jobs/new" element={<Protected><JobFormPage /></Protected>} />
+                <Route path="/jobs/:id" element={<Protected><JobPage /></Protected>} />
+                <Route path="/jobs/:id/edit" element={<Protected><JobFormPage /></Protected>} />
                 <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
 
                 <Route path="/office" element={<Protected roles={OFFICE}><OfficeDashboard /></Protected>} />

@@ -1,0 +1,557 @@
+// Joburile și inventarul lor.
+// Biroul (admin / dispecer) vede și gestionează toate joburile; șoferul vede doar joburile la care e atribuit
+// și poate crea un job direct pe teren (devine automat Team Lead).
+import { Router } from 'express';
+import { z } from 'zod';
+import { pool } from '../db.js';
+import { requireAuth, normalizePhone, validPhone, formatPhone, audit } from '../auth.js';
+import {
+    LBS_PER_CF,
+    SERVICE_TYPES,
+    MOVE_TYPES,
+    STAGES,
+    stagesFor,
+    CONDITION_CODES,
+    CONDITION_SET,
+    MATERIALS,
+    MATERIAL_KEYS,
+    round2
+} from '../inventory.js';
+
+const router = Router();
+router.use(requireAuth);
+
+const isOffice = (user) => user.role === 'admin' || user.role === 'dispatcher';
+
+// ---------- Conversii pentru răspunsuri ----------
+
+function parseMaterials(raw) {
+    let obj = {};
+    try {
+        obj = raw ? JSON.parse(raw) : {};
+    } catch {
+        obj = {};
+    }
+    return Object.fromEntries(MATERIAL_KEYS.map((k) => [k, Math.max(0, Math.floor(Number(obj[k]) || 0))]));
+}
+
+function itemDto(row) {
+    return {
+        id: row.id,
+        stickerNo: row.sticker_no,
+        name: row.name,
+        catalogId: row.catalog_id,
+        size: row.size,
+        packedBy: row.packed_by,
+        conditions: row.conditions ? row.conditions.split(',').filter(Boolean) : [],
+        wrap: row.wrap,
+        cf: Number(row.cf),
+        notes: row.notes || '',
+        voided: Boolean(row.voided),
+        createdAt: new Date(row.created_at).toISOString()
+    };
+}
+
+function jobDto(row, extra = {}) {
+    return {
+        id: row.id,
+        requestNo: row.request_no,
+        lotNo: row.lot_no || '',
+        customerName: row.customer_name,
+        customerPhone: formatPhone(row.customer_phone) || '',
+        customerPhone2: formatPhone(row.customer_phone2) || '',
+        customerEmail: row.customer_email || '',
+        pickupAddress: row.pickup_address || '',
+        deliveryAddress: row.delivery_address || '',
+        moveDate: row.move_day || '',
+        serviceType: row.service_type,
+        moveType: row.move_type,
+        storageInTransit: Boolean(row.storage_in_transit),
+        stickerColor: row.sticker_color || '',
+        stickerStart: row.sticker_start,
+        officeNotes: row.office_notes || '',
+        status: row.status,
+        createdAt: new Date(row.created_at).toISOString(),
+        ...extra
+    };
+}
+
+const totalsOf = (items) => {
+    const active = items.filter((i) => !i.voided);
+    const cf = round2(active.reduce((s, i) => s + i.cf, 0));
+    return { items: active.length, voided: items.length - active.length, cf, weight: Math.round(cf * LBS_PER_CF) };
+};
+
+const JOB_COLUMNS = "j.*, DATE_FORMAT(j.move_date, '%Y-%m-%d') AS move_day";
+
+async function teamOf(jobIds) {
+    if (!jobIds.length) return new Map();
+    const [rows] = await pool.query(
+        `SELECT jd.job_id, jd.is_lead, u.id, u.full_name, u.phone, u.active
+           FROM job_drivers jd JOIN users u ON u.id = jd.user_id
+          WHERE jd.job_id IN (?) ORDER BY jd.is_lead DESC, u.full_name`,
+        [jobIds]
+    );
+    const map = new Map();
+    for (const r of rows) {
+        if (!map.has(r.job_id)) map.set(r.job_id, []);
+        map.get(r.job_id).push({ id: r.id, fullName: r.full_name, phone: formatPhone(r.phone), lead: Boolean(r.is_lead), active: Boolean(r.active) });
+    }
+    return map;
+}
+
+async function stagesOf(jobId) {
+    const [rows] = await pool.query('SELECT * FROM job_stages WHERE job_id = ? ORDER BY position', [jobId]);
+    return rows.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        label: STAGES[s.kind],
+        status: s.status,
+        completedAt: s.completed_at ? new Date(s.completed_at).toISOString() : null
+    }));
+}
+
+async function itemsOf(jobId) {
+    const [rows] = await pool.query('SELECT * FROM job_items WHERE job_id = ? ORDER BY sticker_no', [jobId]);
+    return rows.map(itemDto);
+}
+
+/** Jobul complet, pentru pagina jobului. */
+async function fullJob(row) {
+    const [team, stages, items] = await Promise.all([teamOf([row.id]), stagesOf(row.id), itemsOf(row.id)]);
+    const nextSticker = items.length ? Math.max(...items.map((i) => i.stickerNo)) + 1 : row.sticker_start;
+    return jobDto(row, {
+        team: team.get(row.id) || [],
+        stages,
+        items,
+        materials: parseMaterials(row.materials),
+        totals: totalsOf(items),
+        nextSticker
+    });
+}
+
+/** Încarcă jobul și verifică accesul (șoferul doar la joburile lui). */
+async function loadJob(req, res) {
+    const id = Number(req.params.id);
+    const [[row]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [id || 0]);
+    if (row && (isOffice(req.user) || (await isOnTeam(id, req.user.id)))) return row;
+    res.status(404).json({ error: 'Job not found.' });
+    return null;
+}
+
+async function isOnTeam(jobId, userId) {
+    const [[r]] = await pool.query('SELECT 1 AS ok FROM job_drivers WHERE job_id = ? AND user_id = ?', [jobId, userId]);
+    return Boolean(r);
+}
+
+/** Jobul arhivat nu se mai modifică (doar biroul îl poate redeschide). */
+function ensureEditable(row, res) {
+    if (row.status === 'archived') {
+        res.status(409).json({ error: 'This job is archived. The office can reopen it.' });
+        return false;
+    }
+    return true;
+}
+
+function firstIssue(parsed, labels = {}) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path?.[0];
+    return labels[field] || 'Check the highlighted details.';
+}
+
+// ---------- Liste fixe ----------
+
+router.get('/meta', async (_req, res) => {
+    const [catalog] = await pool.query('SELECT id, name, room, cf, size FROM catalog_items WHERE active = 1 ORDER BY room, name');
+    res.json({
+        serviceTypes: SERVICE_TYPES,
+        moveTypes: MOVE_TYPES,
+        stages: STAGES,
+        conditionCodes: CONDITION_CODES,
+        materials: MATERIALS,
+        lbsPerCf: LBS_PER_CF,
+        catalog: catalog.map((c) => ({ ...c, cf: Number(c.cf) }))
+    });
+});
+
+/** Șoferii activi, pentru atribuire (doar biroul). */
+router.get('/drivers', async (req, res) => {
+    if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
+    const [rows] = await pool.query("SELECT id, full_name, phone FROM users WHERE role = 'driver' AND active = 1 ORDER BY full_name");
+    res.json({ drivers: rows.map((r) => ({ id: r.id, fullName: r.full_name, phone: formatPhone(r.phone) })) });
+});
+
+/** Cifrele pentru dashboard-ul biroului. */
+router.get('/stats', async (req, res) => {
+    if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
+    const [[r]] = await pool.query(
+        `SELECT
+            SUM(status = 'open') AS active,
+            SUM(status <> 'archived' AND move_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+                AND move_date < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
+            SUM(status = 'open' AND storage_in_transit = 1) AS with_storage,
+            SUM(status = 'completed') AS completed
+           FROM jobs`
+    );
+    res.json({
+        active: Number(r.active) || 0,
+        thisMonth: Number(r.this_month) || 0,
+        withStorage: Number(r.with_storage) || 0,
+        completed: Number(r.completed) || 0
+    });
+});
+
+// ---------- Lista joburilor ----------
+
+router.get('/', async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const status = ['open', 'completed', 'archived', 'all'].includes(req.query.status) ? req.query.status : 'active';
+    const where = [];
+    const params = [];
+    if (!isOffice(req.user)) {
+        where.push('j.id IN (SELECT job_id FROM job_drivers WHERE user_id = ?)');
+        params.push(req.user.id);
+    }
+    if (status === 'active') where.push("j.status <> 'archived'");
+    else if (status !== 'all') {
+        where.push('j.status = ?');
+        params.push(status);
+    }
+    if (q) {
+        const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
+        const digits = q.replace(/\D/g, '');
+        const parts = ['j.customer_name LIKE ?', 'j.request_no LIKE ?', 'j.lot_no LIKE ?', 'j.pickup_address LIKE ?', 'j.delivery_address LIKE ?'];
+        params.push(like, like, like, like, like);
+        if (digits.length >= 4) {
+            parts.push('j.customer_phone LIKE ?');
+            params.push(`%${digits}%`);
+        }
+        if (/^\d{1,9}$/.test(q)) {
+            parts.push('j.id IN (SELECT job_id FROM job_items WHERE sticker_no = ?)');
+            params.push(Number(q));
+        }
+        where.push(`(${parts.join(' OR ')})`);
+    }
+    const [rows] = await pool.query(
+        `SELECT ${JOB_COLUMNS},
+                (SELECT COUNT(*) FROM job_items i WHERE i.job_id = j.id AND i.voided = 0) AS item_count,
+                (SELECT COALESCE(SUM(cf), 0) FROM job_items i WHERE i.job_id = j.id AND i.voided = 0) AS cf_total
+           FROM jobs j
+          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY (j.status = 'open') DESC, j.move_date IS NULL, j.move_date DESC, j.id DESC
+          LIMIT 200`,
+        params
+    );
+    const team = await teamOf(rows.map((r) => r.id));
+    const [stageRows] = rows.length
+        ? await pool.query('SELECT job_id, kind, status FROM job_stages WHERE job_id IN (?) ORDER BY position', [rows.map((r) => r.id)])
+        : [[]];
+    res.json({
+        jobs: rows.map((r) => {
+            const cf = round2(r.cf_total);
+            return jobDto(r, {
+                team: team.get(r.id) || [],
+                stages: stageRows.filter((s) => s.job_id === r.id).map((s) => ({ kind: s.kind, label: STAGES[s.kind], status: s.status })),
+                totals: { items: Number(r.item_count), cf, weight: Math.round(cf * LBS_PER_CF) }
+            });
+        })
+    });
+});
+
+// ---------- Creare / editare job ----------
+
+const optionalText = (max) => z.string().trim().max(max).optional().default('');
+
+const jobSchema = z.object({
+    requestNo: z.string().trim().min(1).max(40),
+    lotNo: optionalText(40),
+    customerName: z.string().trim().min(2).max(120),
+    customerPhone: optionalText(30),
+    customerPhone2: optionalText(30),
+    customerEmail: z.string().trim().toLowerCase().email().max(190).optional().or(z.literal('')).default(''),
+    pickupAddress: optionalText(255),
+    deliveryAddress: optionalText(255),
+    moveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')).default(''),
+    serviceType: z.enum(SERVICE_TYPES.map((s) => s.key)),
+    moveType: z.enum(MOVE_TYPES.map((m) => m.key)),
+    storageInTransit: z.boolean(),
+    stickerColor: optionalText(30),
+    stickerStart: z.coerce.number().int().min(1).max(999999).default(1),
+    officeNotes: optionalText(2000),
+    team: z
+        .array(z.object({ id: z.coerce.number().int().positive(), lead: z.boolean().optional() }))
+        .max(12)
+        .optional()
+});
+
+const JOB_LABELS = {
+    requestNo: 'Enter the Request #.',
+    customerName: "Enter the customer's name.",
+    customerEmail: 'Enter a valid customer email, or leave it empty.',
+    moveDate: 'Pick a valid move date.',
+    serviceType: 'Choose the Service Type.',
+    moveType: 'Choose the Move Type.',
+    storageInTransit: 'Choose Storage in Transit: Yes or No.',
+    stickerStart: 'The first sticker number must be 1 or more.'
+};
+
+/** Telefoanele clientului (opționale, dar valide dacă sunt completate). */
+function customerPhones(d) {
+    const out = {};
+    for (const key of ['customerPhone', 'customerPhone2']) {
+        const digits = d[key] ? normalizePhone(d[key]) : '';
+        if (digits && !validPhone(digits)) return { error: 'Enter 10-digit US phone numbers for the customer.' };
+        out[key] = digits || null;
+    }
+    return out;
+}
+
+/** Request # unic: evită joburile create de două ori. */
+async function requestTaken(requestNo, exceptId = 0) {
+    const [[r]] = await pool.query('SELECT id, customer_name FROM jobs WHERE request_no = ? AND id <> ?', [requestNo, exceptId]);
+    return r ? `Request #${requestNo} is already used (${r.customer_name}).` : null;
+}
+
+/** Echipa trimisă de birou: doar șoferi activi, exact un Team Lead. */
+async function cleanTeam(team) {
+    if (!team || !team.length) return [];
+    const ids = [...new Set(team.map((t) => t.id))];
+    const [rows] = await pool.query("SELECT id FROM users WHERE id IN (?) AND role = 'driver' AND active = 1", [ids]);
+    const valid = new Set(rows.map((r) => r.id));
+    const list = ids.filter((id) => valid.has(id)).map((id) => ({ id, lead: Boolean(team.find((t) => t.id === id)?.lead) }));
+    if (list.length && !list.some((t) => t.lead)) list[0].lead = true;
+    let seenLead = false;
+    for (const t of list) {
+        if (t.lead && seenLead) t.lead = false;
+        if (t.lead) seenLead = true;
+    }
+    return list;
+}
+
+async function saveTeam(conn, jobId, team) {
+    await conn.query('DELETE FROM job_drivers WHERE job_id = ?', [jobId]);
+    if (team.length) await conn.query('INSERT INTO job_drivers (job_id, user_id, is_lead) VALUES ?', [team.map((t) => [jobId, t.id, t.lead ? 1 : 0])]);
+}
+
+async function createStages(conn, jobId, storage) {
+    const kinds = stagesFor(storage);
+    await conn.query('INSERT INTO job_stages (job_id, kind, position) VALUES ?', [kinds.map((k, i) => [jobId, k, i + 1])]);
+}
+
+const jobValues = (d, phones) => [
+    d.requestNo,
+    d.lotNo || null,
+    d.customerName,
+    phones.customerPhone,
+    phones.customerPhone2,
+    d.customerEmail || null,
+    d.pickupAddress || null,
+    d.deliveryAddress || null,
+    d.moveDate || null,
+    d.serviceType,
+    d.moveType,
+    d.storageInTransit ? 1 : 0,
+    d.stickerColor || null,
+    d.stickerStart,
+    d.officeNotes || null
+];
+
+router.post('/', async (req, res) => {
+    const parsed = jobSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, JOB_LABELS) });
+    const d = parsed.data;
+    const phones = customerPhones(d);
+    if (phones.error) return res.status(400).json({ error: phones.error });
+    const dupRequest = await requestTaken(d.requestNo);
+    if (dupRequest) return res.status(409).json({ error: dupRequest });
+
+    // Șoferul care creează jobul pe teren devine Team Lead; biroul alege echipa.
+    const team = isOffice(req.user) ? await cleanTeam(d.team) : [{ id: req.user.id, lead: true }];
+
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        const [result] = await conn.query(
+            `INSERT INTO jobs (request_no, lot_no, customer_name, customer_phone, customer_phone2, customer_email, pickup_address,
+                               delivery_address, move_date, service_type, move_type, storage_in_transit, sticker_color, sticker_start,
+                               office_notes, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [...jobValues(d, phones), req.user.id]
+        );
+        const jobId = result.insertId;
+        await createStages(conn, jobId, d.storageInTransit);
+        await saveTeam(conn, jobId, team);
+        await conn.commit();
+        await audit(req.user.id, 'job_created', 'job', jobId, { requestNo: d.requestNo, customer: d.customerName });
+        const [[row]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [jobId]);
+        res.status(201).json({ job: await fullJob(row) });
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        throw err;
+    } finally {
+        conn.release();
+    }
+});
+
+router.get('/:id', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row) return;
+    res.json({ job: await fullJob(row), canManage: isOffice(req.user) });
+});
+
+router.put('/:id', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    const parsed = jobSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, JOB_LABELS) });
+    const d = parsed.data;
+    const phones = customerPhones(d);
+    if (phones.error) return res.status(400).json({ error: phones.error });
+    const dupRequest = await requestTaken(d.requestNo, row.id);
+    if (dupRequest) return res.status(409).json({ error: dupRequest });
+
+    // Storage in Transit se poate schimba doar cât timp nicio etapă nu a început.
+    const storageChanged = Boolean(row.storage_in_transit) !== d.storageInTransit;
+    if (storageChanged) {
+        const [[started]] = await pool.query("SELECT COUNT(*) AS n FROM job_stages WHERE job_id = ? AND status <> 'pending'", [row.id]);
+        if (started.n > 0) return res.status(409).json({ error: 'Storage in Transit can no longer change: a verification stage has already started.' });
+    }
+
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        await conn.query(
+            `UPDATE jobs SET request_no = ?, lot_no = ?, customer_name = ?, customer_phone = ?, customer_phone2 = ?, customer_email = ?,
+                    pickup_address = ?, delivery_address = ?, move_date = ?, service_type = ?, move_type = ?, storage_in_transit = ?,
+                    sticker_color = ?, sticker_start = ?, office_notes = ?
+              WHERE id = ?`,
+            [...jobValues(d, phones), row.id]
+        );
+        if (storageChanged) {
+            await conn.query('DELETE FROM job_stages WHERE job_id = ?', [row.id]);
+            await createStages(conn, row.id, d.storageInTransit);
+        }
+        // Doar biroul schimbă echipa
+        if (isOffice(req.user) && d.team) await saveTeam(conn, row.id, await cleanTeam(d.team));
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback().catch(() => {});
+        throw err;
+    } finally {
+        conn.release();
+    }
+    await audit(req.user.id, 'job_updated', 'job', row.id, storageChanged ? { storageInTransit: d.storageInTransit } : null);
+    const [[fresh]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [row.id]);
+    res.json({ job: await fullJob(fresh) });
+});
+
+/** Arhivare / redeschidere (doar biroul). */
+router.post('/:id/status', async (req, res) => {
+    if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
+    const row = await loadJob(req, res);
+    if (!row) return;
+    const status = req.body?.status;
+    if (!['open', 'archived'].includes(status)) return res.status(400).json({ error: 'Unknown status.' });
+    await pool.query('UPDATE jobs SET status = ? WHERE id = ?', [status, row.id]);
+    await audit(req.user.id, status === 'archived' ? 'job_archived' : 'job_reopened', 'job', row.id);
+    const [[fresh]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [row.id]);
+    res.json({ job: await fullJob(fresh) });
+});
+
+// ---------- Obiectele din inventar ----------
+
+const itemSchema = z.object({
+    stickerNo: z.coerce.number().int().min(1).max(999999),
+    name: z.string().trim().min(1).max(120),
+    catalogId: z.coerce.number().int().positive().nullable().optional(),
+    size: z.enum(['S', 'M', 'L', 'XL']).nullable().optional(),
+    packedBy: z.enum(['PBO', 'PBC']).nullable().optional(),
+    conditions: z.array(z.string()).max(20).optional().default([]),
+    wrap: z.enum(['blanket', 'carton', 'crate']).nullable().optional(),
+    cf: z.coerce.number().min(0).max(9999).default(0),
+    notes: z.string().trim().max(500).optional().default('')
+});
+
+const ITEM_LABELS = {
+    stickerNo: 'Enter the sticker number.',
+    name: 'Enter what the item is.',
+    cf: 'Enter the volume in CF (0 or more).'
+};
+
+function itemValues(d) {
+    const conditions = [...new Set(d.conditions.map((c) => String(c).toUpperCase()).filter((c) => CONDITION_SET.has(c)))];
+    return [d.stickerNo, d.name, d.catalogId || null, d.size || null, d.packedBy || null, conditions.join(',') || null, d.wrap || null, round2(d.cf), d.notes || null];
+}
+
+async function stickerTaken(jobId, stickerNo, exceptId = 0) {
+    const [[r]] = await pool.query('SELECT id, name FROM job_items WHERE job_id = ? AND sticker_no = ? AND id <> ?', [jobId, stickerNo, exceptId]);
+    return r || null;
+}
+
+router.post('/:id/items', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    const parsed = itemSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, ITEM_LABELS) });
+    const d = parsed.data;
+    const taken = await stickerTaken(row.id, d.stickerNo);
+    if (taken) return res.status(409).json({ error: `Sticker #${d.stickerNo} is already used for “${taken.name}”.` });
+    const [result] = await pool.query(
+        `INSERT INTO job_items (job_id, sticker_no, name, catalog_id, size, packed_by, conditions, wrap, cf, notes, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, ...itemValues(d), req.user.id]
+    );
+    await audit(req.user.id, 'item_added', 'job', row.id, { itemId: result.insertId, sticker: d.stickerNo, name: d.name });
+    res.status(201).json({ job: await fullJob(row) });
+});
+
+async function loadItem(row, req, res) {
+    const [[item]] = await pool.query('SELECT * FROM job_items WHERE id = ? AND job_id = ?', [Number(req.params.itemId) || 0, row.id]);
+    if (!item) res.status(404).json({ error: 'Item not found.' });
+    return item || null;
+}
+
+router.put('/:id/items/:itemId', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    const item = await loadItem(row, req, res);
+    if (!item) return;
+    const parsed = itemSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: firstIssue(parsed, ITEM_LABELS) });
+    const d = parsed.data;
+    const taken = await stickerTaken(row.id, d.stickerNo, item.id);
+    if (taken) return res.status(409).json({ error: `Sticker #${d.stickerNo} is already used for “${taken.name}”.` });
+    await pool.query(
+        `UPDATE job_items SET sticker_no = ?, name = ?, catalog_id = ?, size = ?, packed_by = ?, conditions = ?, wrap = ?, cf = ?, notes = ?
+          WHERE id = ?`,
+        [...itemValues(d), item.id]
+    );
+    await audit(req.user.id, 'item_updated', 'job', row.id, { itemId: item.id, sticker: d.stickerNo });
+    res.json({ job: await fullJob(row) });
+});
+
+/** Anulare / reactivare: obiectul anulat rămâne în listă, tăiat (nu se șterge niciodată). */
+router.post('/:id/items/:itemId/void', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    const item = await loadItem(row, req, res);
+    if (!item) return;
+    const voided = Boolean(req.body?.voided);
+    await pool.query('UPDATE job_items SET voided = ? WHERE id = ?', [voided ? 1 : 0, item.id]);
+    await audit(req.user.id, voided ? 'item_voided' : 'item_restored', 'job', row.id, { itemId: item.id, sticker: item.sticker_no });
+    res.json({ job: await fullJob(row) });
+});
+
+// ---------- Materiale ----------
+
+router.put('/:id/materials', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    const input = req.body?.materials || {};
+    const clean = Object.fromEntries(MATERIAL_KEYS.map((k) => [k, Math.min(9999, Math.max(0, Math.floor(Number(input[k]) || 0)))]));
+    await pool.query('UPDATE jobs SET materials = ? WHERE id = ?', [JSON.stringify(clean), row.id]);
+    await audit(req.user.id, 'materials_updated', 'job', row.id, clean);
+    res.json({ job: await fullJob({ ...row, materials: JSON.stringify(clean) }) });
+});
+
+export default router;

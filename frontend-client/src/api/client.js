@@ -33,5 +33,18 @@ export const api = {
     addMember: (data) => request('/team', { method: 'POST', body: data }),
     updateMember: (id, data) => request(`/team/${id}`, { method: 'PATCH', body: data }),
     setMemberPassword: (id, password) => request(`/team/${id}/password`, { method: 'POST', body: { password } }),
-    setMemberActive: (id, active) => request(`/team/${id}/active`, { method: 'POST', body: { active } })
+    setMemberActive: (id, active) => request(`/team/${id}/active`, { method: 'POST', body: { active } }),
+
+    jobMeta: () => request('/jobs/meta'),
+    jobStats: () => request('/jobs/stats'),
+    jobDrivers: () => request('/jobs/drivers'),
+    jobs: (params = {}) => request(`/jobs?${new URLSearchParams(params)}`),
+    job: (id) => request(`/jobs/${id}`),
+    createJob: (data) => request('/jobs', { method: 'POST', body: data }),
+    updateJob: (id, data) => request(`/jobs/${id}`, { method: 'PUT', body: data }),
+    setJobStatus: (id, status) => request(`/jobs/${id}/status`, { method: 'POST', body: { status } }),
+    addItem: (id, data) => request(`/jobs/${id}/items`, { method: 'POST', body: data }),
+    updateItem: (id, itemId, data) => request(`/jobs/${id}/items/${itemId}`, { method: 'PUT', body: data }),
+    voidItem: (id, itemId, voided) => request(`/jobs/${id}/items/${itemId}/void`, { method: 'POST', body: { voided } }),
+    saveMaterials: (id, materials) => request(`/jobs/${id}/materials`, { method: 'PUT', body: { materials } })
 };

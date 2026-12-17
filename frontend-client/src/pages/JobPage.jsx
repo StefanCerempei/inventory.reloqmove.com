@@ -1,0 +1,269 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { api } from '../api/client';
+import { fmtCf, fmtDay, fmtLbs, labelOf, STAGE_STATUS, useMeta, WRAPS } from '../lib/jobs';
+import ItemSheet from '../components/ItemSheet';
+import MaterialsCard from '../components/MaterialsCard';
+import '../styles/Jobs.css';
+
+const telHref = (phone) => `tel:+1${phone.replace(/\D/g, '')}`;
+
+/** Pagina jobului: detalii, etape, totaluri, inventarul de obiecte și materialele. */
+const JobPage = () => {
+    const { id } = useParams();
+    const { meta, error: metaError } = useMeta();
+    const [job, setJob] = useState(null);
+    const [canManage, setCanManage] = useState(false);
+    const [error, setError] = useState('');
+    const [sheet, setSheet] = useState(null);
+    const [q, setQ] = useState('');
+    const [showVoided, setShowVoided] = useState(true);
+
+    useEffect(() => {
+        api.job(id)
+            .then((d) => {
+                setJob(d.job);
+                setCanManage(d.canManage);
+            })
+            .catch((e) => setError(e.message));
+    }, [id]);
+
+    const closeSheet = useCallback(() => setSheet(null), []);
+
+    const items = useMemo(() => {
+        if (!job) return [];
+        const s = q.trim().toLowerCase();
+        return job.items.filter((i) => (showVoided || !i.voided) && (!s || String(i.stickerNo).includes(s) || i.name.toLowerCase().includes(s)));
+    }, [job, q, showVoided]);
+
+    if (error) return <p className="form-error page">{error}</p>;
+    if (metaError) return <p className="form-error page">{metaError}</p>;
+    if (!job || !meta) return <p className="muted page">Loading…</p>;
+
+    const locked = job.status === 'archived';
+
+    const saveItem = async (data, addNext) => {
+        const res = sheet.type === 'edit' ? await api.updateItem(job.id, sheet.item.id, data) : await api.addItem(job.id, data);
+        setJob(res.job);
+        if (!addNext) setSheet(null);
+    };
+    const voidItem = async (item) => {
+        if (!item.voided && !window.confirm(`Void sticker #${item.stickerNo} (${item.name})? It stays on the list, crossed out.`)) return;
+        const res = await api.voidItem(job.id, item.id, !item.voided);
+        setJob(res.job);
+        setSheet(null);
+    };
+    const setStatus = async (status) => {
+        if (status === 'archived' && !window.confirm('Archive this job? It will be read-only until reopened.')) return;
+        try {
+            setJob((await api.setJobStatus(job.id, status)).job);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const wrapLabel = (w) => WRAPS.find((x) => x.key === w)?.label;
+
+    return (
+        <section className="page job-page">
+            <Link to="/jobs" className="back-link">
+                ← Jobs
+            </Link>
+
+            <header className="job-head">
+                <div>
+                    <p className="job-no big">
+                        Request #{job.requestNo}
+                        {job.lotNo && <small>LOT {job.lotNo}</small>}
+                    </p>
+                    <h1>{job.customerName}</h1>
+                    <div className="job-tags">
+                        <span className="tag">{labelOf(meta.serviceTypes, job.serviceType)}</span>
+                        <span className="tag">{labelOf(meta.moveTypes, job.moveType)}</span>
+                        <span className={`tag ${job.storageInTransit ? 'storage' : ''}`}>Storage in Transit: {job.storageInTransit ? 'Yes' : 'No'}</span>
+                        {job.status !== 'open' && <span className={`tag status-${job.status}`}>{job.status === 'completed' ? 'Completed' : 'Archived'}</span>}
+                    </div>
+                </div>
+                <div className="row">
+                    {!locked && (
+                        <Link to={`/jobs/${job.id}/edit`} className="btn ghost small">
+                            Edit job
+                        </Link>
+                    )}
+                    {canManage &&
+                        (locked ? (
+                            <button type="button" className="btn ghost small" onClick={() => setStatus('open')}>
+                                Reopen
+                            </button>
+                        ) : (
+                            <button type="button" className="btn ghost small" onClick={() => setStatus('archived')}>
+                                Archive
+                            </button>
+                        ))}
+                </div>
+            </header>
+
+            <div className="job-layout">
+                <div className="job-main">
+                    <div className="totals">
+                        <div>
+                            <strong>{job.totals.items}</strong>
+                            <span>{job.totals.items === 1 ? 'item' : 'items'}</span>
+                        </div>
+                        <div>
+                            <strong>{fmtCf(job.totals.cf)}</strong>
+                            <span>CF</span>
+                        </div>
+                        <div>
+                            <strong>{fmtLbs(job.totals.weight)}</strong>
+                            <span>lbs est.</span>
+                        </div>
+                    </div>
+
+                    <div className="card inventory">
+                        <div className="card-head">
+                            <h2>Inventory</h2>
+                            {!locked && (
+                                <button type="button" className="btn primary small" onClick={() => setSheet({ type: 'new' })}>
+                                    + Add item
+                                </button>
+                            )}
+                        </div>
+                        {job.items.length > 0 && (
+                            <div className="inventory-tools">
+                                <input type="search" className="search-input" placeholder="Find sticker # or item" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find item" />
+                                {job.totals.voided > 0 && (
+                                    <label className="check small">
+                                        <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} /> Show voided ({job.totals.voided})
+                                    </label>
+                                )}
+                            </div>
+                        )}
+                        {job.items.length === 0 ? (
+                            <div className="empty">
+                                <strong>No items yet</strong>
+                                <span>
+                                    Stickers start at #{job.stickerStart}
+                                    {job.stickerColor ? ` (${job.stickerColor})` : ''}.
+                                </span>
+                            </div>
+                        ) : (
+                            <ul className="item-list">
+                                {items.map((i) => (
+                                    <li key={i.id}>
+                                        <button type="button" className={`item-row ${i.voided ? 'voided' : ''}`} onClick={() => !locked && setSheet({ type: 'edit', item: i })} disabled={locked}>
+                                            <span className="sticker">{i.stickerNo}</span>
+                                            <span className="item-text">
+                                                <strong>{i.name}</strong>
+                                                <span className="item-meta">
+                                                    {[i.size, i.packedBy, wrapLabel(i.wrap), i.conditions.join(' ')].filter(Boolean).join(' · ') || '—'}
+                                                    {i.notes && <em> — {i.notes}</em>}
+                                                </span>
+                                            </span>
+                                            <span className="item-cf">{i.voided ? 'Void' : `${fmtCf(i.cf)} CF`}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                                {items.length === 0 && <li className="muted small">No match.</li>}
+                            </ul>
+                        )}
+                    </div>
+
+                    <MaterialsCard meta={meta} materials={job.materials} disabled={locked} onSave={async (m) => setJob((await api.saveMaterials(job.id, m)).job)} />
+                </div>
+
+                <aside className="job-side">
+                    <div className="card">
+                        <h2>Verification stages</h2>
+                        <ol className="stages">
+                            {job.stages.map((s) => (
+                                <li key={s.id} className={s.status}>
+                                    <span className="stage-dot" />
+                                    <span>
+                                        <strong>{s.label}</strong>
+                                        <small>{STAGE_STATUS[s.status]}</small>
+                                    </span>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+
+                    <div className="card">
+                        <h2>Details</h2>
+                        <dl className="details">
+                            <dt>Move date</dt>
+                            <dd>{fmtDay(job.moveDate)}</dd>
+                            {job.customerPhone && (
+                                <>
+                                    <dt>Phone</dt>
+                                    <dd>
+                                        <a href={telHref(job.customerPhone)}>{job.customerPhone}</a>
+                                        {job.customerPhone2 && (
+                                            <>
+                                                <br />
+                                                <a href={telHref(job.customerPhone2)}>{job.customerPhone2}</a>
+                                            </>
+                                        )}
+                                    </dd>
+                                </>
+                            )}
+                            {job.customerEmail && (
+                                <>
+                                    <dt>Email</dt>
+                                    <dd className="break">{job.customerEmail}</dd>
+                                </>
+                            )}
+                            <dt>Pickup</dt>
+                            <dd>{job.pickupAddress || '—'}</dd>
+                            <dt>Delivery</dt>
+                            <dd>{job.deliveryAddress || '—'}</dd>
+                            <dt>Stickers</dt>
+                            <dd>
+                                {job.stickerColor || 'Any color'}, from #{job.stickerStart}
+                            </dd>
+                        </dl>
+                        {job.officeNotes && <p className="office-notes">{job.officeNotes}</p>}
+                    </div>
+
+                    <div className="card">
+                        <h2>Crew</h2>
+                        {job.team.length === 0 ? (
+                            <p className="muted small">No one assigned yet.</p>
+                        ) : (
+                            <ul className="crew">
+                                {job.team.map((t) => (
+                                    <li key={t.id}>
+                                        <strong>{t.fullName}</strong>
+                                        {t.lead && <span className="badge driver">Team Lead</span>}
+                                        {t.phone && <a href={telHref(t.phone)}>{t.phone}</a>}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </aside>
+            </div>
+
+            {!locked && !sheet && (
+                <button type="button" className="fab" onClick={() => setSheet({ type: 'new' })}>
+                    + Add item
+                </button>
+            )}
+
+            {sheet && (
+                <ItemSheet
+                    key={sheet.type + (sheet.item?.id || '') + (sheet.type === 'copy' ? 'c' : '')}
+                    mode={sheet}
+                    meta={meta}
+                    nextSticker={job.nextSticker}
+                    onSave={saveItem}
+                    onVoid={voidItem}
+                    onDuplicate={(item) => setSheet({ type: 'copy', item })}
+                    onClose={closeSheet}
+                />
+            )}
+        </section>
+    );
+};
+
+export default JobPage;

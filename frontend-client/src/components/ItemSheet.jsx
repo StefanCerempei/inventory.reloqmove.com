@@ -1,0 +1,252 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { WRAPS } from '../lib/jobs';
+
+const SIZES = ['S', 'M', 'L', 'XL'];
+
+const blank = (stickerNo) => ({
+    stickerNo: String(stickerNo),
+    name: '',
+    catalogId: null,
+    size: null,
+    packedBy: null,
+    conditions: [],
+    wrap: null,
+    cf: '',
+    notes: ''
+});
+
+const fromItem = (item, stickerNo) => ({
+    stickerNo: String(stickerNo ?? item.stickerNo),
+    name: item.name,
+    catalogId: item.catalogId,
+    size: item.size,
+    packedBy: item.packedBy,
+    conditions: [...item.conditions],
+    wrap: item.wrap,
+    cf: String(item.cf),
+    notes: item.notes
+});
+
+/**
+ * Fereastra de adăugare / editare a unui obiect: căutare în catalog (sau scris de mână), sticker, mărime,
+ * PBO / PBC, coduri de stare (mai multe), ambalare, volum CF și note.
+ * mode: { type: 'new' } | { type: 'edit', item } | { type: 'copy', item }
+ */
+const ItemSheet = ({ mode, meta, nextSticker, onSave, onVoid, onDuplicate, onClose }) => {
+    const editing = mode.type === 'edit';
+    const [f, setF] = useState(() =>
+        mode.type === 'edit' ? fromItem(mode.item) : mode.type === 'copy' ? fromItem(mode.item, nextSticker) : blank(nextSticker)
+    );
+    const [showList, setShowList] = useState(false);
+    const [showLegend, setShowLegend] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const nameRef = useRef(null);
+
+    useEffect(() => {
+        if (!editing) nameRef.current?.focus();
+        const onKey = (e) => e.key === 'Escape' && onClose();
+        window.addEventListener('keydown', onKey);
+        document.body.style.overflow = 'hidden';
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            document.body.style.overflow = '';
+        };
+    }, [editing, onClose]);
+
+    const set = (key, value) => setF((x) => ({ ...x, [key]: value }));
+
+    const matches = useMemo(() => {
+        const q = f.name.trim().toLowerCase();
+        if (!q) return [];
+        const words = q.split(/\s+/);
+        return meta.catalog.filter((c) => words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 8);
+    }, [f.name, meta.catalog]);
+
+    const pick = (c) => {
+        setF((x) => ({ ...x, name: c.name, catalogId: c.id, cf: String(c.cf), size: c.size || x.size }));
+        setShowList(false);
+    };
+
+    const toggleCode = (code) =>
+        setF((x) => ({ ...x, conditions: x.conditions.includes(code) ? x.conditions.filter((c) => c !== code) : [...x.conditions, code] }));
+
+    const submit = async (addNext) => {
+        if (!f.name.trim()) return setError('Enter what the item is.');
+        if (!(Number(f.stickerNo) >= 1)) return setError('Enter the sticker number.');
+        setBusy(true);
+        setError('');
+        try {
+            await onSave({ ...f, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext);
+            if (addNext) {
+                setF(blank(Number(f.stickerNo) + 1));
+                setBusy(false);
+                nameRef.current?.focus();
+            }
+        } catch (err) {
+            setError(err.message);
+            setBusy(false);
+        }
+    };
+
+    const title = editing ? `Sticker #${mode.item.stickerNo}` : mode.type === 'copy' ? 'Duplicate item' : 'Add item';
+
+    return (
+        <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+            <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+                <div className="sheet-head">
+                    <h2>{title}</h2>
+                    <button type="button" className="btn ghost small" onClick={onClose}>
+                        Close
+                    </button>
+                </div>
+
+                <form
+                    className="sheet-body form"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        submit(false);
+                    }}
+                    noValidate
+                >
+                    <div className="item-top">
+                        <label className="field sticker-field">
+                            <span>Sticker #</span>
+                            <input type="number" inputMode="numeric" min="1" value={f.stickerNo} onChange={(e) => set('stickerNo', e.target.value)} />
+                        </label>
+                        <div className="field item-name">
+                            <label htmlFor="item-name">Item</label>
+                            <input
+                                id="item-name"
+                                ref={nameRef}
+                                value={f.name}
+                                placeholder="Search catalog or type it"
+                                autoComplete="off"
+                                onChange={(e) => {
+                                    setF((x) => ({ ...x, name: e.target.value, catalogId: null }));
+                                    setShowList(true);
+                                }}
+                                onFocus={() => setShowList(true)}
+                                onBlur={() => setTimeout(() => setShowList(false), 150)}
+                            />
+                            {showList && matches.length > 0 && (
+                                <ul className="suggest" role="listbox">
+                                    {matches.map((c) => (
+                                        <li key={c.id}>
+                                            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                                                <span>{c.name}</span>
+                                                <small>
+                                                    {c.room} · {c.cf} CF
+                                                </small>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="grid-2">
+                        <div className="field">
+                            <span>Size</span>
+                            <div className="pills">
+                                {SIZES.map((s) => (
+                                    <button key={s} type="button" aria-pressed={f.size === s} className={f.size === s ? 'on' : ''} onClick={() => set('size', f.size === s ? null : s)}>
+                                        {s}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="field">
+                            <span>Packed by</span>
+                            <div className="pills">
+                                {[
+                                    ['PBO', 'Owner'],
+                                    ['PBC', 'Carrier']
+                                ].map(([k, l]) => (
+                                    <button key={k} type="button" aria-pressed={f.packedBy === k} className={f.packedBy === k ? 'on' : ''} onClick={() => set('packedBy', f.packedBy === k ? null : k)} title={`Packed by ${l}`}>
+                                        {k}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="field">
+                        <span className="field-row">
+                            Condition at pickup
+                            <button type="button" className="link-btn" onClick={() => setShowLegend((v) => !v)}>
+                                {showLegend ? 'Hide legend' : 'Legend'}
+                            </button>
+                        </span>
+                        <div className="codes">
+                            {meta.conditionCodes.map((c) => (
+                                <button
+                                    key={c.code}
+                                    type="button"
+                                    aria-pressed={f.conditions.includes(c.code)}
+                                    className={f.conditions.includes(c.code) ? 'on' : ''}
+                                    onClick={() => toggleCode(c.code)}
+                                    title={c.label}
+                                >
+                                    {c.code}
+                                    {showLegend && <small>{c.label}</small>}
+                                </button>
+                            ))}
+                        </div>
+                        {f.conditions.length > 0 && (
+                            <p className="muted small">{f.conditions.map((code) => meta.conditionCodes.find((c) => c.code === code)?.label).join(', ')}</p>
+                        )}
+                    </div>
+
+                    <div className="grid-2">
+                        <div className="field">
+                            <span>Protection</span>
+                            <div className="pills">
+                                {WRAPS.map((w) => (
+                                    <button key={w.key} type="button" aria-pressed={(f.wrap || '') === w.key} className={(f.wrap || '') === w.key ? 'on' : ''} onClick={() => set('wrap', w.key || null)}>
+                                        {w.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <label className="field">
+                            <span>Volume (CF)</span>
+                            <input type="number" inputMode="decimal" min="0" step="0.5" value={f.cf} onChange={(e) => set('cf', e.target.value)} placeholder="0" />
+                        </label>
+                    </div>
+
+                    <label className="field">
+                        <span>Notes</span>
+                        <textarea rows={2} maxLength={500} value={f.notes} onChange={(e) => set('notes', e.target.value)} />
+                    </label>
+
+                    {error && <p className="form-error" role="alert">{error}</p>}
+
+                    <div className="sheet-actions">
+                        <button type="submit" className="btn primary" disabled={busy}>
+                            {busy ? 'Saving…' : editing ? 'Save' : 'Add item'}
+                        </button>
+                        {!editing && (
+                            <button type="button" className="btn ghost" disabled={busy} onClick={() => submit(true)}>
+                                Add &amp; next
+                            </button>
+                        )}
+                        {editing && (
+                            <>
+                                <button type="button" className="btn ghost" disabled={busy} onClick={() => onDuplicate(mode.item)}>
+                                    Duplicate
+                                </button>
+                                <button type="button" className={`btn ${mode.item.voided ? 'ghost' : 'danger'}`} disabled={busy} onClick={() => onVoid(mode.item)}>
+                                    {mode.item.voided ? 'Restore' : 'Void'}
+                                </button>
+                            </>
+                        )}
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+
+export default ItemSheet;

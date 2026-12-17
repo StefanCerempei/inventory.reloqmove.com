@@ -25,6 +25,15 @@ export async function migrate() {
         .filter(Boolean);
     for (const statement of statements) await pool.query(statement);
     await seedAdmin();
+    await seedCatalog();
+}
+
+/** Catalogul inițial, doar dacă e gol (modificările biroului nu se suprascriu). */
+async function seedCatalog() {
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM catalog_items');
+    if (n > 0) return;
+    const { CATALOG_SEED } = await import('./inventory.js');
+    await pool.query('INSERT INTO catalog_items (name, room, cf, size) VALUES ?', [CATALOG_SEED]);
 }
 
 async function seedAdmin() {

@@ -43,3 +43,87 @@ CREATE TABLE IF NOT EXISTS audit_log (
     KEY idx_audit_entity (entity, entity_id),
     KEY idx_audit_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Joburile (comenzile). Request # = numărul jobului, LOT # = seria stickerelor (separate).
+CREATE TABLE IF NOT EXISTS jobs (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    request_no VARCHAR(40) NOT NULL,
+    lot_no VARCHAR(40) NULL,
+    customer_name VARCHAR(120) NOT NULL,
+    customer_phone VARCHAR(20) NULL,
+    customer_phone2 VARCHAR(20) NULL,
+    customer_email VARCHAR(190) NULL,
+    pickup_address VARCHAR(255) NULL,
+    delivery_address VARCHAR(255) NULL,
+    move_date DATE NULL,
+    service_type ENUM('residential', 'commercial', 'white_glove', 'high_value') NOT NULL DEFAULT 'residential',
+    move_type ENUM('local', 'interstate') NOT NULL DEFAULT 'local',
+    storage_in_transit TINYINT(1) NOT NULL DEFAULT 0,
+    sticker_color VARCHAR(30) NULL,
+    sticker_start INT UNSIGNED NOT NULL DEFAULT 1,
+    materials TEXT NULL,
+    office_notes TEXT NULL,
+    status ENUM('open', 'completed', 'archived') NOT NULL DEFAULT 'open',
+    created_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_jobs_request (request_no),
+    KEY idx_jobs_lot (lot_no),
+    KEY idx_jobs_status (status, move_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Echipa jobului: un Team Lead și, opțional, alți șoferi
+CREATE TABLE IF NOT EXISTS job_drivers (
+    job_id INT UNSIGNED NOT NULL,
+    user_id INT UNSIGNED NOT NULL,
+    is_lead TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (job_id, user_id),
+    KEY idx_job_drivers_user (user_id),
+    CONSTRAINT fk_job_drivers_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE,
+    CONSTRAINT fk_job_drivers_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Etapele de verificare: 2 fără depozitare, 4 cu Storage in Transit
+CREATE TABLE IF NOT EXISTS job_stages (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    kind ENUM('pickup', 'warehouse_in', 'warehouse_out', 'delivery') NOT NULL,
+    position TINYINT UNSIGNED NOT NULL,
+    status ENUM('pending', 'in_progress', 'done') NOT NULL DEFAULT 'pending',
+    started_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    UNIQUE KEY uq_job_stage (job_id, kind),
+    CONSTRAINT fk_job_stages_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Catalogul de obiecte, cu volumul standard în CF
+CREATE TABLE IF NOT EXISTS catalog_items (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    room VARCHAR(40) NULL,
+    cf DECIMAL(7, 2) NOT NULL DEFAULT 0,
+    size ENUM('S', 'M', 'L', 'XL') NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_catalog_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Obiectele din inventar, fiecare cu numărul de sticker. Cele anulate rămân, marcate „voided”.
+CREATE TABLE IF NOT EXISTS job_items (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    job_id INT UNSIGNED NOT NULL,
+    sticker_no INT UNSIGNED NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    catalog_id INT UNSIGNED NULL,
+    size ENUM('S', 'M', 'L', 'XL') NULL,
+    packed_by ENUM('PBO', 'PBC') NULL,
+    conditions VARCHAR(255) NULL,
+    wrap ENUM('blanket', 'carton', 'crate') NULL,
+    cf DECIMAL(7, 2) NOT NULL DEFAULT 0,
+    notes VARCHAR(500) NULL,
+    voided TINYINT(1) NOT NULL DEFAULT 0,
+    created_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_job_sticker (job_id, sticker_no),
+    CONSTRAINT fk_job_items_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
