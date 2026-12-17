@@ -1,0 +1,51 @@
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth, homeFor } from './context/AuthContext';
+import LoginPage from './pages/LoginPage';
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages';
+import AppShell from './components/AppShell';
+import MyJobsPage from './pages/MyJobsPage';
+import OfficeDashboard from './pages/OfficeDashboard';
+import TeamPage from './pages/TeamPage';
+import ProfilePage from './pages/ProfilePage';
+import './App.css';
+
+/** Pagină protejată: doar pentru rolurile date; altfel la login / la pagina rolului. */
+const Protected = ({ roles, children }) => {
+    const { user, loading } = useAuth();
+    if (loading) return <div className="page-loading">Loading…</div>;
+    if (!user) return <Navigate to="/login" replace />;
+    if (roles && !roles.includes(user.role)) return <Navigate to={homeFor(user)} replace />;
+    return <AppShell>{children}</AppShell>;
+};
+
+const Home = () => {
+    const { user, loading } = useAuth();
+    if (loading) return <div className="page-loading">Loading…</div>;
+    return <Navigate to={user ? homeFor(user) : '/login'} replace />;
+};
+
+const OFFICE = ['admin', 'dispatcher'];
+
+const App = () => (
+    <AuthProvider>
+        <BrowserRouter>
+            <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+                <Route path="/jobs" element={<Protected roles={['driver', ...OFFICE]}><MyJobsPage /></Protected>} />
+                <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
+
+                <Route path="/office" element={<Protected roles={OFFICE}><OfficeDashboard /></Protected>} />
+                <Route path="/office/team" element={<Protected roles={OFFICE}><TeamPage /></Protected>} />
+
+                <Route path="*" element={<Home />} />
+            </Routes>
+        </BrowserRouter>
+    </AuthProvider>
+);
+
+export default App;
