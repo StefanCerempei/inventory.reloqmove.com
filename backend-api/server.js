@@ -38,7 +38,7 @@ app.use(
         contentSecurityPolicy: {
             useDefaults: true,
             directives: {
-                'script-src': ["'self'"],
+                'script-src': ["'self'", "'wasm-unsafe-eval'"], // cititorul QR (ZXing, WebAssembly)
                 'style-src': ["'self'", "'unsafe-inline'"],
                 'font-src': ["'self'"],
                 'img-src': ["'self'", 'data:', 'blob:'],

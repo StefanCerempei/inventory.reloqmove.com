@@ -94,3 +94,5 @@ a.photo-thumb { display: block; }
 .stranger-card li span { color: var(--text-2); }
 .scanner-tools { display: flex; gap: 8px; }
 .scanner-tools .btn { flex: 1; }
+.scanner-view video { transition: transform 0.2s ease; }
+.scanner-view.zoomed video { transform: scale(2); }
