@@ -92,3 +92,5 @@ a.photo-thumb { display: block; }
 .stranger-card li { display: flex; align-items: baseline; gap: 10px; font-size: 14px; }
 .stranger-card li strong { color: var(--danger); font-family: var(--font-mono); }
 .stranger-card li span { color: var(--text-2); }
+.scanner-tools { display: flex; gap: 8px; }
+.scanner-tools .btn { flex: 1; }

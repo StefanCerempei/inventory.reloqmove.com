@@ -9,6 +9,9 @@ const QrScanner = ({ onCode, onClose }) => {
     const canvasRef = useRef(null);
     const [error, setError] = useState('');
     const [ready, setReady] = useState(false);
+    const trackRef = useRef(null);
+    const [zoom, setZoom] = useState(null); // { min, max, value } dacă telefonul permite zoom
+    const [torch, setTorch] = useState(null); // true / false dacă are lanternă
     const onCodeRef = useRef(onCode);
     onCodeRef.current = onCode;
 
@@ -48,6 +51,14 @@ const QrScanner = ({ onCode, onClose }) => {
                 try {
                     const caps = track.getCapabilities?.() || {};
                     if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                    trackRef.current = track;
+                    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+                        // Pornim puțin mărit (stickerele sunt mici), fără să depășim maximul camerei.
+                        const start = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.5));
+                        await track.applyConstraints({ advanced: [{ zoom: start }] }).catch(() => {});
+                        setZoom({ min: caps.zoom.min, max: caps.zoom.max, value: start });
+                    }
+                    if (caps.torch) setTorch(false);
                 } catch {
                     /* camera fără control de focalizare */
                 }
@@ -57,6 +68,7 @@ const QrScanner = ({ onCode, onClose }) => {
                 setReady(true);
                 const canvas = canvasRef.current;
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                let frame = 0;
                 const found = (text) => {
                     const now = Date.now();
                     // Un sticker ținut în fața camerei se trimite o singură dată;
@@ -77,7 +89,9 @@ const QrScanner = ({ onCode, onClose }) => {
                                 // Doar mijlocul imaginii (unde e rama), la rezoluție bună: mai rapid și mai sigur.
                                 const vw = video.videoWidth;
                                 const vh = video.videoHeight;
-                                const side = Math.round(Math.min(vw, vh) * 0.8);
+                                // Alternăm: mijlocul mare (sticker aproape) și mijlocul mic (sticker mic / departe).
+                                frame += 1;
+                                const side = Math.round(Math.min(vw, vh) * (frame % 2 ? 0.8 : 0.45));
                                 const size = Math.min(side, 720);
                                 canvas.width = size;
                                 canvas.height = size;
@@ -109,6 +123,23 @@ const QrScanner = ({ onCode, onClose }) => {
         };
     }, []);
 
+    const setCameraZoom = async (value) => {
+        try {
+            await trackRef.current?.applyConstraints({ advanced: [{ zoom: value }] });
+            setZoom((z) => ({ ...z, value }));
+        } catch {
+            /* zoom refuzat de cameră */
+        }
+    };
+    const toggleTorch = async () => {
+        try {
+            await trackRef.current?.applyConstraints({ advanced: [{ torch: !torch }] });
+            setTorch(!torch);
+        } catch {
+            setTorch(null);
+        }
+    };
+
     return (
         <div className="scanner">
             {error ? (
@@ -121,9 +152,21 @@ const QrScanner = ({ onCode, onClose }) => {
                 </div>
             )}
             <canvas ref={canvasRef} hidden />
-            <button type="button" className="btn ghost small" onClick={onClose}>
-                Close camera
-            </button>
+            <div className="scanner-tools">
+                {zoom && (
+                    <button type="button" className="btn ghost small" onClick={() => setCameraZoom(zoom.value >= Math.min(zoom.max, 2.5) ? Math.max(zoom.min, 1) : Math.min(zoom.max, 2.5))}>
+                        Zoom {zoom.value >= Math.min(zoom.max, 2.5) ? '1×' : `${Math.min(zoom.max, 2.5)}×`}
+                    </button>
+                )}
+                {torch !== null && (
+                    <button type="button" className={`btn small ${torch ? 'primary' : 'ghost'}`} aria-pressed={torch} onClick={toggleTorch}>
+                        {torch ? 'Light on' : 'Light'}
+                    </button>
+                )}
+                <button type="button" className="btn ghost small" onClick={onClose}>
+                    Close camera
+                </button>
+            </div>
         </div>
     );
 };
