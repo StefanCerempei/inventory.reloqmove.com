@@ -84,3 +84,13 @@ a.crew-status:hover { text-decoration: underline; }
     .crew-form-actions .btn { flex: 1; }
     .crew-card .dash-head { flex-wrap: wrap; }
 }
+
+/* Needs attention: butonul „Resolved” lângă fiecare rând */
+.attention-item { display: flex; align-items: center; gap: 10px; }
+.attention-item .dash-row { flex: 1; min-width: 0; }
+.resolve-btn { flex: none; white-space: nowrap; }
+@media (max-width: 560px) {
+    .attention-item { flex-wrap: wrap; gap: 4px; padding-bottom: 8px; }
+    .attention-item .dash-row { flex-basis: 100%; }
+    .resolve-btn { margin-left: 46px; }
+}

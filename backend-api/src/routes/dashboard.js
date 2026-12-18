@@ -1,7 +1,7 @@
 // Dashboard-ul biroului: cifre, mutările din zilele următoare, ce e în lucru acum, ce cere atenție, activitatea recentă.
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { requireOffice, formatPhone } from '../auth.js';
+import { requireOffice, formatPhone, audit } from '../auth.js';
 import { STAGES } from '../inventory.js';
 
 const router = Router();
@@ -19,6 +19,7 @@ const ACTIVITY = {
     customer_turn: 'Customer checked the delivery',
     job_completed: 'Job completed',
     damage_reported: 'Damage reported',
+    attention_resolved: 'Marked as resolved',
     link_sent_email: 'Customer link emailed',
     link_sent_sms: 'Customer link texted'
 };
@@ -73,13 +74,16 @@ router.get('/', async (_req, res) => {
             `SELECT j.id, j.request_no, j.customer_name, SUM(d.kind = 'damage') AS damages, SUM(d.kind = 'missing') AS missing,
                     MAX(d.created_at) AS last_at
                FROM damage_reports d JOIN jobs j ON j.id = d.job_id
-              WHERE d.created_at >= NOW() - INTERVAL 14 DAY
+               LEFT JOIN attention_resolved r ON r.job_id = j.id AND r.type = 'damage'
+              WHERE d.created_at >= NOW() - INTERVAL 14 DAY AND (r.resolved_at IS NULL OR d.created_at > r.resolved_at)
               GROUP BY j.id ORDER BY last_at DESC LIMIT 8`
         ),
         pool.query(
             `SELECT j.id, j.request_no, j.customer_name, COUNT(*) AS n, MAX(a.created_at) AS last_at
                FROM audit_log a JOIN job_stages s ON s.id = a.entity_id JOIN jobs j ON j.id = s.job_id
+               LEFT JOIN attention_resolved r ON r.job_id = j.id AND r.type = 'sticker'
               WHERE a.action = 'sticker_not_on_inventory' AND a.entity = 'stage' AND a.created_at >= NOW() - INTERVAL 14 DAY
+                AND (r.resolved_at IS NULL OR a.created_at > r.resolved_at)
               GROUP BY j.id ORDER BY last_at DESC LIMIT 5`
         ),
         pool.query(
@@ -181,6 +185,22 @@ router.get('/', async (_req, res) => {
             };
         })
     });
+});
+
+/** „Resolved” pe un rând din Needs attention: dispare până apare ceva nou pe același job. */
+router.post('/attention/resolve', async (req, res) => {
+    const jobId = Number(req.body?.jobId) || 0;
+    const type = req.body?.type;
+    if (!jobId || !['damage', 'sticker'].includes(type)) return res.status(400).json({ error: 'Invalid request.' });
+    const [[j]] = await pool.query('SELECT id FROM jobs WHERE id = ?', [jobId]);
+    if (!j) return res.status(404).json({ error: 'Job not found.' });
+    await pool.query(
+        `INSERT INTO attention_resolved (job_id, type, resolved_at, resolved_by) VALUES (?, ?, NOW(), ?)
+         ON DUPLICATE KEY UPDATE resolved_at = NOW(), resolved_by = VALUES(resolved_by)`,
+        [jobId, type, req.user.id]
+    );
+    await audit(req.user.id, 'attention_resolved', 'job', jobId, { type });
+    res.json({ ok: true });
 });
 
 export default router;

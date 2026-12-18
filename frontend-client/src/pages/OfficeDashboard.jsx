@@ -193,6 +193,22 @@ const OfficeDashboard = () => {
     const { user } = useAuth();
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [resolving, setResolving] = useState('');
+
+    /** „Resolved”: rândul dispare imediat; revine doar dacă apare ceva nou pe același job. */
+    const resolve = async (a) => {
+        const key = `${a.type}-${a.job.id}`;
+        setResolving(key);
+        try {
+            await api.resolveAttention(a.job.id, a.type);
+            setData((d) => ({ ...d, attention: d.attention.filter((x) => !(x.type === a.type && x.job.id === a.job.id)) }));
+            load();
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setResolving('');
+        }
+    };
 
     const load = () =>
         api.dashboard()
@@ -261,8 +277,8 @@ const OfficeDashboard = () => {
                                 <Empty>All clear — no damage, missing items or unknown stickers.</Empty>
                             ) : (
                                 <ul className="dash-list">
-                                    {data.attention.map((a, i) => (
-                                        <li key={i}>
+                                    {data.attention.map((a) => (
+                                        <li key={`${a.type}-${a.job.id}`} className="attention-item">
                                             <Link to={a.to || `/jobs/${a.job.id}`} className={`dash-row alert-${a.level}`}>
                                                 <span className="dash-icon">
                                                     <Icon d={ICONS[a.type]} />
@@ -275,6 +291,15 @@ const OfficeDashboard = () => {
                                                 </span>
                                                 {a.at && <small>{ago(a.at)}</small>}
                                             </Link>
+                                            <button
+                                                type="button"
+                                                className="btn ghost small resolve-btn"
+                                                disabled={resolving === `${a.type}-${a.job.id}`}
+                                                onClick={() => resolve(a)}
+                                                title="Remove from Needs attention. It comes back only if something new happens on this job."
+                                            >
+                                                ✓ Resolved
+                                            </button>
                                         </li>
                                     ))}
                                 </ul>

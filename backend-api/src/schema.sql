@@ -235,3 +235,13 @@ CREATE TABLE IF NOT EXISTS job_feedback (
     UNIQUE KEY uq_feedback_job (job_id),
     CONSTRAINT fk_feedback_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- „Needs attention” pe dashboard: ce a marcat biroul ca rezolvat. Reapare doar dacă vine ceva nou după resolved_at.
+CREATE TABLE IF NOT EXISTS attention_resolved (
+    job_id INT UNSIGNED NOT NULL,
+    type ENUM('damage', 'sticker') NOT NULL,
+    resolved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_by INT UNSIGNED NULL,
+    PRIMARY KEY (job_id, type),
+    CONSTRAINT fk_attention_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

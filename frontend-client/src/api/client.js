@@ -53,6 +53,7 @@ export const api = {
     jobMeta: () => request('/jobs/meta'),
     jobStats: () => request('/jobs/stats'),
     dashboard: () => request('/dashboard'),
+    resolveAttention: (jobId, type) => request('/dashboard/attention/resolve', { method: 'POST', body: { jobId, type } }),
     jobDrivers: () => request('/jobs/drivers'),
     jobs: (params = {}) => request(`/jobs?${new URLSearchParams(params)}`),
     job: (id) => request(`/jobs/${id}`),
