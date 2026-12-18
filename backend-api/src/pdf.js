@@ -62,6 +62,35 @@ function onlineBlock(doc, { L, W, ensure }, qr, url, text) {
     doc.y = y + 76;
 }
 
+/** Pozele într-o grilă de câte 3, cu text sub fiecare. `photos` = [{ data: Buffer, caption }]. WebP nu e suportat de PDFKit → chenar cu text. */
+function photoGrid(doc, { L, W, ensure }, photos, { perRow = 3, captionH = 14 } = {}) {
+    const gap = 10;
+    const cw = (W - gap * (perRow - 1)) / perRow;
+    const ch = Math.round(cw * 0.75);
+    let rowY = doc.y;
+    photos.forEach((p, i) => {
+        if (i % perRow === 0) {
+            if (i) rowY += ch + captionH + gap;
+            doc.y = rowY;
+            ensure(ch + captionH + 4);
+            rowY = doc.y;
+        }
+        const x = L + (i % perRow) * (cw + gap);
+        doc.rect(x, rowY, cw, ch).fill('#F3F5F8');
+        let ok = false;
+        try {
+            doc.image(p.data, x, rowY, { fit: [cw, ch], align: 'center', valign: 'center' });
+            ok = true;
+        } catch {
+            // format necunoscut (ex. WebP)
+        }
+        if (!ok) doc.fillColor('#9AA4B1').font('Helvetica').fontSize(8).text('Photo not available in PDF', x, rowY + ch / 2 - 4, { width: cw, align: 'center' });
+        doc.rect(x, rowY, cw, ch).lineWidth(0.6).strokeColor(LINE).stroke();
+        if (p.caption) doc.fillColor('#111827').font('Helvetica-Bold').fontSize(8).text(clean(p.caption), x, rowY + ch + 3, { width: cw, height: captionH - 2, ellipsis: true, lineBreak: false });
+    });
+    if (photos.length) doc.y = rowY + ch + captionH;
+}
+
 /** Documentul comun: antetul RELOQ (fără adresă), titlul și numerele jobului. Subsolul se pune la final (finish). */
 function openDoc(job, title) {
     const doc = new PDFDocument({
@@ -130,7 +159,7 @@ function openDoc(job, title) {
 }
 
 /** Construiește PDF-ul de inventar (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
-export async function buildInventoryPdf(job, images = {}, { url, agreement } = {}) {
+export async function buildInventoryPdf(job, images = {}, { url, agreement, photos = [] } = {}) {
     const qr = await qrPng(url);
     const { doc, L, W, bottom, ensure, section, finish } = openDoc(job, 'Household Goods Inventory');
 
@@ -273,6 +302,12 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement } = {
         { width: W, lineGap: 2 }
     );
 
+    // ---------- Pozele obiectelor ----------
+    if (photos.length) {
+        section(`Item photos (${photos.length})`);
+        photoGrid(doc, { L, W, ensure }, photos);
+    }
+
     // ---------- Acord și semnături ----------
     section('Customer agreement at pickup');
     const agreed = job.signatures.pickup_customer?.agreement || agreement || PICKUP_AGREEMENT;
@@ -317,7 +352,7 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement } = {
  * PDF-ul Bingo al unei etape: numerele stickerelor (cele verificate tăiate), confirmarea verificării,
  * stickerele lipsă, tabelul daunelor și cele două semnături (cine predă / cine primește).
  */
-export async function buildBingoPdf(state, sigImages = {}, photoCounts = [], { url } = {}) {
+export async function buildBingoPdf(state, sigImages = {}, damagePhotos = [], { url } = {}) {
     const { job, stage } = state;
     const qr = await qrPng(url);
     const delivery = stage.kind === 'delivery';
@@ -400,7 +435,7 @@ export async function buildBingoPdf(state, sigImages = {}, photoCounts = [], { u
     section(delivery ? 'Damage and missing items' : 'Damage report');
     if (!state.damages.length) doc.fillColor(GRAY).font('Helvetica').fontSize(9).text(delivery ? 'No damage or missing items reported.' : 'No damage reported at this stage.', L, doc.y);
     else {
-        const photosOf = (id) => Number(photoCounts.find((p) => p.damage_id === id)?.n || 0);
+        const photosOf = (id) => damagePhotos.filter((p) => p.damage_id === id);
         for (const d of state.damages) {
             doc.font('Helvetica').fontSize(8.5);
             const head = `${d.kind === 'missing' ? 'MISSING ' : ''}${d.stickerNo ? `#${d.stickerNo} ${d.itemName}` : 'General'}${d.source === 'customer' ? ' (customer)' : ''}`;
@@ -409,9 +444,15 @@ export async function buildBingoPdf(state, sigImages = {}, photoCounts = [], { u
             const y = doc.y;
             doc.fillColor(d.kind === 'missing' ? '#B42318' : NAVY).font('Helvetica-Bold').fontSize(8.5).text(clean(head), L, y, { width: 140 });
             doc.fillColor('#111827').font('Helvetica').fontSize(8.5).text(clean(d.description), L + 150, y, { width: W - 150 });
-            const p = photosOf(d.id);
+            const pics = photosOf(d.id);
+            const p = pics.length;
             doc.fillColor(GRAY).fontSize(7.5).text(`${clean(d.by)} · ${fmtDateTime(d.at)}${p ? ` · ${p} photo${p > 1 ? 's' : ''}` : ''}`, L + 150, doc.y + 2, { width: W - 150 });
             doc.y = Math.max(doc.y, y + h - 8) + 6;
+            if (p) {
+                // pozele daunei, sub descriere
+                photoGrid(doc, { L: L + 150, W: W - 150, ensure }, pics.map((x) => ({ data: x.data })), { captionH: 0 });
+                doc.y += 8;
+            }
             doc.moveTo(L, doc.y - 3).lineTo(L + W, doc.y - 3).lineWidth(0.4).strokeColor(LINE).stroke();
         }
     }

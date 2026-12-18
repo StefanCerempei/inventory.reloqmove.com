@@ -14,7 +14,13 @@ export async function inventoryPdfFor(row) {
     const [sigRows] = await pool.query('SELECT kind, image FROM job_signatures WHERE job_id = ?', [row.id]);
     const images = Object.fromEntries(sigRows.map((r) => [r.kind, r.image]));
     const settings = await getSettings();
-    const buffer = await buildInventoryPdf(job, images, { url: customerUrl(await ensureToken(row.id)), agreement: settings.pickupAgreement });
+    const [photoRows] = await pool.query('SELECT item_id, data FROM item_photos WHERE job_id = ? ORDER BY id', [row.id]);
+    const photos = [];
+    for (const it of job.items) {
+        if (it.voided) continue;
+        for (const p of photoRows.filter((r) => r.item_id === it.id)) photos.push({ data: p.data, caption: `#${it.stickerNo} ${it.name}` });
+    }
+    const buffer = await buildInventoryPdf(job, images, { url: customerUrl(await ensureToken(row.id)), agreement: settings.pickupAgreement, photos });
     return { buffer, filename: `RELOQ-Inventory-${safe(job.requestNo)}.pdf` };
 }
 
@@ -24,12 +30,12 @@ export async function stagePdfFor(row, kind) {
     if (!ctx) return null;
     const state = await stageState(ctx);
     const [[so]] = await pool.query('SELECT handed_image, received_image FROM stage_signoffs WHERE stage_id = ?', [ctx.stage.id]);
-    const [photoCounts] = await pool.query(
-        'SELECT p.damage_id, COUNT(*) AS n FROM damage_photos p JOIN damage_reports d ON d.id = p.damage_id WHERE d.stage_id = ? GROUP BY p.damage_id',
+    const [damagePhotos] = await pool.query(
+        'SELECT p.damage_id, p.data FROM damage_photos p JOIN damage_reports d ON d.id = p.damage_id WHERE d.stage_id = ? ORDER BY p.id',
         [ctx.stage.id]
     );
     const url = kind === 'delivery' ? customerUrl(await ensureToken(row.id)) : null;
-    const buffer = await buildBingoPdf(state, { handed: so?.handed_image, received: so?.received_image }, photoCounts, { url });
+    const buffer = await buildBingoPdf(state, { handed: so?.handed_image, received: so?.received_image }, damagePhotos, { url });
     const name = kind === 'delivery' ? 'Delivery-Report' : `Bingo-${kind}`;
     return { buffer, filename: `RELOQ-${name}-${safe(state.job.requestNo)}.pdf` };
 }
