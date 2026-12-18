@@ -203,3 +203,4 @@ html, body { overflow-x: hidden; }
 /* Storage in Transit: detaliile depozitului în formularul jobului */
 .warehouse-fields { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .warehouse-fields h3 { margin: 0; font-size: 15px; }
+.later-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }

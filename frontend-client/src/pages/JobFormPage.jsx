@@ -56,6 +56,8 @@ const JobFormPage = () => {
     const [team, setTeam] = useState([]);
     const [drivers, setDrivers] = useState([]);
     const [stagesStarted, setStagesStarted] = useState(false);
+    // „I'll insert when in warehouse”: detaliile depozitului se completează la Warehouse Unloading
+    const [warehouseLater, setWarehouseLater] = useState(false);
     const [loading, setLoading] = useState(editing);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -72,6 +74,7 @@ const JobFormPage = () => {
                 });
                 setTeam(job.team.map((t) => ({ id: t.id, lead: t.lead })));
                 setStagesStarted(job.stages.some((s) => s.status !== 'pending'));
+                setWarehouseLater(job.storageInTransit && !job.warehouseName && !job.warehouseAddress && !job.warehouseUnit);
             })
             .catch((e) => setError(e.message))
             .finally(() => setLoading(false));
@@ -102,7 +105,8 @@ const JobFormPage = () => {
         if (missing.length) return setError(`Please fill in: ${missing.join(', ')}.`);
         setBusy(true);
         setError('');
-        const body = { ...form, stickerStart: Number(form.stickerStart) || 1, ...(office ? { team } : {}) };
+        const wh = warehouseLater ? { warehouseName: '', warehouseAddress: '', warehouseUnit: '' } : {};
+        const body = { ...form, ...wh, stickerStart: Number(form.stickerStart) || 1, ...(office ? { team } : {}) };
         try {
             const { job } = editing ? await api.updateJob(id, body) : await api.createJob(body);
             navigate(`/jobs/${job.id}`, { replace: editing });
@@ -226,6 +230,18 @@ const JobFormPage = () => {
                     {form.storageInTransit && (
                         <div className="warehouse-fields">
                             <h3>Warehouse details</h3>
+                            <button
+                                type="button"
+                                className={`btn block later-btn ${warehouseLater ? 'on' : 'ghost'}`}
+                                aria-pressed={warehouseLater}
+                                onClick={() => setWarehouseLater((v) => !v)}
+                            >
+                                {warehouseLater ? '✓ ' : ''}I’ll insert when in warehouse
+                            </button>
+                            {warehouseLater ? (
+                                <p className="muted small">The crew fills in Storage, Address and Unit # at Warehouse Unloading.</p>
+                            ) : (
+                            <>
                             <div className="grid-2">
                                 <label className="field">
                                     <span>Storage</span>
@@ -240,6 +256,8 @@ const JobFormPage = () => {
                                 <span>Address</span>
                                 <input value={form.warehouseAddress} onChange={set('warehouseAddress')} autoComplete="off" />
                             </label>
+                            </>
+                            )}
                         </div>
                     )}
                 </div>

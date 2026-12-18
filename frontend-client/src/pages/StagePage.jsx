@@ -182,6 +182,78 @@ const CloseStage = ({ state, onClosed }) => {
 };
 
 /** Bingo: verificarea fiecărui sticker la o etapă (scanare QR sau tastatură), daune, închidere. */
+/** Warehouse Unloading: echipa completează aici detaliile depozitului (Storage, Address, Unit #). */
+const WarehouseCard = ({ job, onSaved }) => {
+    const empty = !job.warehouseName && !job.warehouseAddress && !job.warehouseUnit;
+    const [editing, setEditing] = useState(empty);
+    const [f, setF] = useState({ warehouseName: job.warehouseName, warehouseAddress: job.warehouseAddress, warehouseUnit: job.warehouseUnit });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+    const save = async (e) => {
+        e.preventDefault();
+        if (!f.warehouseName.trim() && !f.warehouseAddress.trim() && !f.warehouseUnit.trim()) return setError('Fill in at least one detail.');
+        setBusy(true);
+        setError('');
+        try {
+            await api.saveWarehouse(job.id, f);
+            await onSaved();
+            setEditing(false);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+    if (!editing)
+        return (
+            <div className="card warehouse-card">
+                <div className="card-head">
+                    <h2>Warehouse</h2>
+                    <button type="button" className="btn ghost small" onClick={() => setEditing(true)}>
+                        Edit
+                    </button>
+                </div>
+                <p className="warehouse-line">
+                    <strong>{job.warehouseName || 'Storage'}</strong>
+                    {job.warehouseUnit && <span className="tag">Unit #{job.warehouseUnit}</span>}
+                </p>
+                {job.warehouseAddress && <p className="muted small">{job.warehouseAddress}</p>}
+            </div>
+        );
+    return (
+        <form className={`card form warehouse-card ${empty ? 'needs' : ''}`} onSubmit={save} noValidate>
+            <h2>Warehouse details</h2>
+            {empty && <p className="muted small">Add where the items are stored.</p>}
+            <div className="grid-2">
+                <label className="field">
+                    <span>Storage</span>
+                    <input value={f.warehouseName} onChange={set('warehouseName')} placeholder="e.g. RELOQ Warehouse" autoComplete="off" />
+                </label>
+                <label className="field">
+                    <span>Unit #</span>
+                    <input value={f.warehouseUnit} onChange={set('warehouseUnit')} placeholder="e.g. 214" autoComplete="off" />
+                </label>
+            </div>
+            <label className="field">
+                <span>Address</span>
+                <input value={f.warehouseAddress} onChange={set('warehouseAddress')} autoComplete="off" />
+            </label>
+            {error && <p className="form-error">{error}</p>}
+            <div className="row">
+                <button type="submit" className="btn primary" disabled={busy}>
+                    {busy ? 'Saving…' : 'Save warehouse details'}
+                </button>
+                {!empty && (
+                    <button type="button" className="btn ghost" onClick={() => setEditing(false)}>
+                        Cancel
+                    </button>
+                )}
+            </div>
+        </form>
+    );
+};
+
 const StagePage = () => {
     const { id, kind } = useParams();
     const [state, setState] = useState(null);
@@ -315,6 +387,8 @@ const StagePage = () => {
                     )}
                 </div>
             )}
+
+            {kind === 'warehouse_in' && job.storageInTransit && !state.blockedBy && job.status !== 'archived' && <WarehouseCard key={job.id} job={job} onSaved={load} />}
 
             <div className={`progress-card ${complete ? 'complete' : ''}`}>
                 <div className="progress-numbers">

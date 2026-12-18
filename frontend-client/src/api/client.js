@@ -69,6 +69,7 @@ export const api = {
     signPickup: (id, data) => request(`/jobs/${id}/sign-pickup`, { method: 'POST', body: data }),
 
     stage: (id, kind) => request(`/jobs/${id}/stages/${kind}`),
+    saveWarehouse: (id, body) => request(`/jobs/${id}/warehouse`, { method: 'PUT', body }),
     stageCheck: (id, kind, stickerNo, method) => request(`/jobs/${id}/stages/${kind}/check`, { method: 'POST', body: { stickerNo, method } }),
     stageUncheck: (id, kind, stickerNo) => request(`/jobs/${id}/stages/${kind}/uncheck`, { method: 'POST', body: { stickerNo } }),
     stageCheckAll: (id, kind) => request(`/jobs/${id}/stages/${kind}/check-all`, { method: 'POST', body: { confirm: true } }),

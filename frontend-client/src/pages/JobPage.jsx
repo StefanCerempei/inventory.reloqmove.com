@@ -337,7 +337,7 @@ const JobPage = () => {
                             {job.storageInTransit && (
                                 <>
                                     <dt>Storage</dt>
-                                    <dd>{job.warehouseName || '—'}</dd>
+                                    <dd>{job.warehouseName || (job.warehouseAddress || job.warehouseUnit ? '—' : <span className="muted">Added at the warehouse</span>)}</dd>
                                     <dt>Address</dt>
                                     <dd>{job.warehouseAddress || '—'}</dd>
                                     <dt>Unit #</dt>

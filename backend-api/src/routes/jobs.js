@@ -534,6 +534,25 @@ router.put('/:id', async (req, res) => {
     res.json({ job: await fullJob(fresh) });
 });
 
+/** Detaliile depozitului, completate de echipă când ajunge la depozit (Warehouse Unloading). */
+const warehouseSchema = z.object({ warehouseName: optionalText(120), warehouseAddress: optionalText(255), warehouseUnit: optionalText(40) });
+router.put('/:id/warehouse', async (req, res) => {
+    const row = await loadJob(req, res);
+    if (!row || !ensureEditable(row, res)) return;
+    if (!row.storage_in_transit) return res.status(409).json({ error: 'This job has no Storage in Transit.' });
+    const parsed = warehouseSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Check the warehouse details.' });
+    const d = parsed.data;
+    await pool.query('UPDATE jobs SET warehouse_name = ?, warehouse_address = ?, warehouse_unit = ? WHERE id = ?', [
+        d.warehouseName || null,
+        d.warehouseAddress || null,
+        d.warehouseUnit || null,
+        row.id
+    ]);
+    await audit(req.user.id, 'warehouse_updated', 'job', row.id, d);
+    res.json({ job: await fullJob(await freshRow(row.id)) });
+});
+
 /** Arhivare / redeschidere (doar biroul). */
 router.post('/:id/status', async (req, res) => {
     if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
