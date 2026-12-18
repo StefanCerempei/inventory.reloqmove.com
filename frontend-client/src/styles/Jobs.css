@@ -85,6 +85,7 @@
 .item-row.voided .item-text strong, .item-row.voided .sticker { text-decoration: line-through; color: var(--muted); }
 .item-row.voided .item-cf { color: var(--danger); }
 
+.materials-hint { margin: -6px 0 10px; }
 .materials { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .materials li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; }
 .materials li.separate { margin-top: 6px; padding-top: 13px; border-top: 1px solid var(--line); }

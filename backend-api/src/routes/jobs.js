@@ -561,6 +561,26 @@ function itemValues(d) {
     return [d.stickerNo, d.name, d.catalogId || null, d.size || null, d.packedBy || null, conditions.join(',') || null, d.wrap || null, round2(d.cf), d.notes || null];
 }
 
+/** Protecția obiectului care consumă un material: pătura → Moving Blankets, lada → Cardboard Crating. */
+const WRAP_MATERIAL = { blanket: 'blankets', crate: 'crating' };
+
+/**
+ * Materialele se actualizează singure după protecția obiectelor: +1 când un obiect primește pătură / ladă,
+ * −1 când o pierde sau e anulat. Numărul rămâne modificabil manual (+ / −) în Packing materials.
+ */
+async function adjustMaterials(jobId, oldWrap, newWrap) {
+    const from = WRAP_MATERIAL[oldWrap] || null;
+    const to = WRAP_MATERIAL[newWrap] || null;
+    if (from === to) return;
+    const [[j]] = await pool.query('SELECT materials FROM jobs WHERE id = ?', [jobId]);
+    const m = parseMaterials(j?.materials);
+    if (from) m[from] = Math.max(0, m[from] - 1);
+    if (to) m[to] = Math.min(9999, m[to] + 1);
+    await pool.query('UPDATE jobs SET materials = ? WHERE id = ?', [JSON.stringify(m), jobId]);
+}
+
+const freshRow = async (id) => (await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [id]))[0][0];
+
 async function stickerTaken(jobId, stickerNo, exceptId = 0) {
     const [[r]] = await pool.query('SELECT id, name FROM job_items WHERE job_id = ? AND sticker_no = ? AND id <> ?', [jobId, stickerNo, exceptId]);
     return r || null;
@@ -579,9 +599,10 @@ router.post('/:id/items', async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [row.id, ...itemValues(d), req.user.id]
     );
+    await adjustMaterials(row.id, null, d.wrap);
     await startPickup(row.id);
     await audit(req.user.id, 'item_added', 'job', row.id, { itemId: result.insertId, sticker: d.stickerNo, name: d.name });
-    res.status(201).json({ job: await fullJob(row) });
+    res.status(201).json({ job: await fullJob(await freshRow(row.id)) });
 });
 
 async function loadItem(row, req, res) {
@@ -605,8 +626,9 @@ router.put('/:id/items/:itemId', async (req, res) => {
           WHERE id = ?`,
         [...itemValues(d), item.id]
     );
+    if (!item.voided) await adjustMaterials(row.id, item.wrap, d.wrap);
     await audit(req.user.id, 'item_updated', 'job', row.id, { itemId: item.id, sticker: d.stickerNo });
-    res.json({ job: await fullJob(row) });
+    res.json({ job: await fullJob(await freshRow(row.id)) });
 });
 
 /** Anulare / reactivare: obiectul anulat rămâne în listă, tăiat (nu se șterge niciodată). */
@@ -617,8 +639,9 @@ router.post('/:id/items/:itemId/void', async (req, res) => {
     if (!item) return;
     const voided = Boolean(req.body?.voided);
     await pool.query('UPDATE job_items SET voided = ? WHERE id = ?', [voided ? 1 : 0, item.id]);
+    if (voided !== Boolean(item.voided)) await adjustMaterials(row.id, voided ? item.wrap : null, voided ? null : item.wrap);
     await audit(req.user.id, voided ? 'item_voided' : 'item_restored', 'job', row.id, { itemId: item.id, sticker: item.sticker_no });
-    res.json({ job: await fullJob(row) });
+    res.json({ job: await fullJob(await freshRow(row.id)) });
 });
 
 // ---------- Materiale ----------
