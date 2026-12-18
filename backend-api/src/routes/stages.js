@@ -584,7 +584,7 @@ router.get('/:id/stages/:kind/bingo.pdf', async (req, res) => {
 router.get('/storage/list', async (req, res) => {
     if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
     const [rows] = await pool.query(
-        `SELECT j.id, j.request_no, j.lot_no, j.customer_name, j.customer_phone, j.delivery_address, a.completed_at AS stored_at,
+        `SELECT j.id, j.request_no, j.lot_no, j.customer_name, j.customer_phone, j.delivery_address, j.warehouse_name, j.warehouse_address, j.warehouse_unit, a.completed_at AS stored_at,
                 (SELECT GROUP_CONCAT(CONCAT('#', i.sticker_no, ' ', i.name) SEPARATOR ' | ') FROM job_items i WHERE i.job_id = j.id AND i.voided = 0) AS item_list,
                 DATEDIFF(NOW(), a.completed_at) AS days,
                 (SELECT COUNT(*) FROM job_items i WHERE i.job_id = j.id AND i.voided = 0) AS items,
@@ -608,6 +608,9 @@ router.get('/storage/list', async (req, res) => {
                 customerPhone: r.customer_phone || '',
                 deliveryAddress: r.delivery_address || '',
                 itemList: r.item_list || '',
+                warehouseName: r.warehouse_name || '',
+                warehouseAddress: r.warehouse_address || '',
+                warehouseUnit: r.warehouse_unit || '',
                 storedAt: new Date(r.stored_at).toISOString(),
                 days,
                 items: Number(r.items),

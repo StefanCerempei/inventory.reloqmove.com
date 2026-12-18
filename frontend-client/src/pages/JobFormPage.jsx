@@ -18,6 +18,9 @@ const EMPTY = {
     serviceType: '',
     moveType: '',
     storageInTransit: null,
+    warehouseName: '',
+    warehouseAddress: '',
+    warehouseUnit: '',
     stickerColor: '',
     stickerStart: '1',
     stickerType: 'qr',
@@ -219,6 +222,25 @@ const JobFormPage = () => {
                                       : '2 verification stages: Pickup / Loading and Final Delivery.'
                             }
                         />
+                    )}
+                    {form.storageInTransit && (
+                        <div className="warehouse-fields">
+                            <h3>Warehouse details</h3>
+                            <div className="grid-2">
+                                <label className="field">
+                                    <span>Storage</span>
+                                    <input value={form.warehouseName} onChange={set('warehouseName')} placeholder="e.g. RELOQ Warehouse" autoComplete="off" />
+                                </label>
+                                <label className="field">
+                                    <span>Unit #</span>
+                                    <input value={form.warehouseUnit} onChange={set('warehouseUnit')} placeholder="e.g. 214" autoComplete="off" />
+                                </label>
+                            </div>
+                            <label className="field">
+                                <span>Address</span>
+                                <input value={form.warehouseAddress} onChange={set('warehouseAddress')} autoComplete="off" />
+                            </label>
+                        </div>
                     )}
                 </div>
 

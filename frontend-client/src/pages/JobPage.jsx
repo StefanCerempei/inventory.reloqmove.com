@@ -334,6 +334,16 @@ const JobPage = () => {
                             <dd>{job.pickupAddress || '—'}</dd>
                             <dt>Delivery</dt>
                             <dd>{job.deliveryAddress || '—'}</dd>
+                            {job.storageInTransit && (
+                                <>
+                                    <dt>Storage</dt>
+                                    <dd>{job.warehouseName || '—'}</dd>
+                                    <dt>Address</dt>
+                                    <dd>{job.warehouseAddress || '—'}</dd>
+                                    <dt>Unit #</dt>
+                                    <dd>{job.warehouseUnit || '—'}</dd>
+                                </>
+                            )}
                             <dt>Stickers</dt>
                             <dd>
                                 {job.stickerColor || 'Any color'}, from #{job.stickerStart}

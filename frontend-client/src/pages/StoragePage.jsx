@@ -11,7 +11,7 @@ const digits = (v) => String(v || '').replace(/\D/g, '');
 /** Caută după nume, Request #, LOT #, telefon, adresă, obiecte sau numărul stickerului. */
 function matches(j, q) {
     const words = norm(q).split(/\s+/).filter(Boolean);
-    const hay = norm([j.customerName, j.requestNo, j.lotNo, j.customerPhone, j.deliveryAddress, j.itemList].join(' '));
+    const hay = norm([j.customerName, j.requestNo, j.lotNo, j.customerPhone, j.deliveryAddress, j.itemList, j.warehouseName, j.warehouseAddress, j.warehouseUnit].join(' '));
     const phone = digits(j.customerPhone);
     return words.every((w) => hay.includes(w.replace(/^#/, '')) || (digits(w).length >= 3 && phone.includes(digits(w))));
 }
@@ -43,7 +43,7 @@ const StoragePage = () => {
                     <input
                         type="search"
                         className="search-input"
-                        placeholder="Name, Request #, LOT #, phone, item or sticker"
+                        placeholder="Name, Request #, LOT #, unit, phone, item or sticker"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         aria-label="Search storage"
@@ -75,6 +75,11 @@ const StoragePage = () => {
                                             {j.lotNo && <small>LOT {j.lotNo}</small>}
                                         </span>
                                         <strong className="job-customer">{j.customerName}</strong>
+                                        {(j.warehouseName || j.warehouseUnit || j.warehouseAddress) && (
+                                            <span className="storage-where">
+                                                {[j.warehouseName, j.warehouseUnit && `Unit #${j.warehouseUnit}`, j.warehouseAddress].filter(Boolean).join(' · ')}
+                                            </span>
+                                        )}
                                         <span className="muted small">
                                             In since {fmtDate(j.storedAt)} · {j.items} {j.items === 1 ? 'item' : 'items'} · {fmtCf(j.cf)} CF
                                             {j.loadingStarted ? ' · loading out now' : ''}

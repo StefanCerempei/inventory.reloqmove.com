@@ -75,6 +75,9 @@ function jobDto(row, extra = {}) {
         serviceType: row.service_type,
         moveType: row.move_type,
         storageInTransit: Boolean(row.storage_in_transit),
+        warehouseName: row.warehouse_name || '',
+        warehouseAddress: row.warehouse_address || '',
+        warehouseUnit: row.warehouse_unit || '',
         stickerColor: row.sticker_color || '',
         stickerStart: row.sticker_start,
         stickerType: row.sticker_type || 'plain',
@@ -351,6 +354,9 @@ const jobSchema = z.object({
     serviceType: z.enum(SERVICE_TYPES.map((s) => s.key)),
     moveType: z.enum(MOVE_TYPES.map((m) => m.key)),
     storageInTransit: z.boolean(),
+    warehouseName: optionalText(120),
+    warehouseAddress: optionalText(255),
+    warehouseUnit: optionalText(40),
     stickerColor: optionalText(30),
     stickerStart: z.coerce.number().int().min(1).max(999999).default(1),
     stickerType: z.enum(['qr', 'plain']).default('plain'),
@@ -431,7 +437,11 @@ const jobValues = (d, phones) => [
     d.stickerColor || null,
     d.stickerStart,
     d.stickerType,
-    d.officeNotes || null
+    d.officeNotes || null,
+    // Fără Storage in Transit nu păstrăm detalii de depozit
+    (d.storageInTransit && d.warehouseName) || null,
+    (d.storageInTransit && d.warehouseAddress) || null,
+    (d.storageInTransit && d.warehouseUnit) || null
 ];
 
 router.post('/', async (req, res) => {
@@ -452,8 +462,8 @@ router.post('/', async (req, res) => {
         const [result] = await conn.query(
             `INSERT INTO jobs (request_no, lot_no, customer_name, customer_phone, customer_phone2, customer_email, pickup_address,
                                delivery_address, move_date, service_type, move_type, storage_in_transit, sticker_color, sticker_start,
-                               sticker_type, office_notes, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               sticker_type, office_notes, warehouse_name, warehouse_address, warehouse_unit, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [...jobValues(d, phones), req.user.id]
         );
         const jobId = result.insertId;
@@ -501,7 +511,8 @@ router.put('/:id', async (req, res) => {
         await conn.query(
             `UPDATE jobs SET request_no = ?, lot_no = ?, customer_name = ?, customer_phone = ?, customer_phone2 = ?, customer_email = ?,
                     pickup_address = ?, delivery_address = ?, move_date = ?, service_type = ?, move_type = ?, storage_in_transit = ?,
-                    sticker_color = ?, sticker_start = ?, sticker_type = ?, office_notes = ?
+                    sticker_color = ?, sticker_start = ?, sticker_type = ?, office_notes = ?,
+                    warehouse_name = ?, warehouse_address = ?, warehouse_unit = ?
               WHERE id = ?`,
             [...jobValues(d, phones), row.id]
         );

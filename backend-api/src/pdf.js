@@ -177,6 +177,9 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement, phot
         ['Service', labelOf(SERVICE_TYPES, job.serviceType)],
         ['Move type', labelOf(MOVE_TYPES, job.moveType)],
         ['Storage in Transit', job.storageInTransit ? 'Yes' : 'No'],
+        ...(job.storageInTransit && (job.warehouseName || job.warehouseAddress || job.warehouseUnit)
+            ? [['Warehouse', [job.warehouseName, job.warehouseUnit && `Unit #${job.warehouseUnit}`, job.warehouseAddress].filter(Boolean).join(' · ')]]
+            : []),
         ['Stickers', `${job.stickerType === 'qr' ? 'QR, ' : ''}${job.stickerColor || 'Any color'}, from #${job.stickerStart}`],
         ['Crew lead', lead ? lead.fullName : '—']
     ];
