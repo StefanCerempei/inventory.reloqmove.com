@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { pool } from '../db.js';
 import { requireAuth, audit } from '../auth.js';
 import { loadJob, fullJob, ensureEditable, firstIssue, isOffice } from './jobs.js';
-import { STAGES, HANDOVER, STORAGE_LIMIT_DAYS } from '../inventory.js';
+import { STAGES, HANDOVER } from '../inventory.js';
 import { getSettings } from '../settings.js';
 import { alertOffice, ensureToken, customerUrl, esc } from '../alerts.js';
 import { stagePdfFor } from '../documents.js';
@@ -595,13 +595,10 @@ router.get('/storage/list', async (req, res) => {
           WHERE j.status = 'open'
           ORDER BY a.completed_at`
     );
-    const STORAGE_ALERT_DAYS = Number((await getSettings()).storageAlertDays) || 30;
+    // Fără limită de timp: doar de câte zile stau obiectele în depozit.
     res.json({
-        limitDays: STORAGE_LIMIT_DAYS,
-        alertDays: STORAGE_ALERT_DAYS,
         jobs: rows.map((r) => {
-            const days = Number(r.days) || 0;
-            const left = STORAGE_LIMIT_DAYS - days;
+            const days = Math.max(0, Number(r.days) || 0);
             return {
                 id: r.id,
                 requestNo: r.request_no,
@@ -610,8 +607,6 @@ router.get('/storage/list', async (req, res) => {
                 deliveryAddress: r.delivery_address || '',
                 storedAt: new Date(r.stored_at).toISOString(),
                 days,
-                daysLeft: left,
-                alert: left <= STORAGE_ALERT_DAYS ? (left < 0 ? 'overdue' : 'soon') : null,
                 items: Number(r.items),
                 cf: Number(r.cf),
                 loadingStarted: r.out_status === 'in_progress'

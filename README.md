@@ -10,7 +10,7 @@ Same stack as app.reloqmove.com, so both can be connected later (CRM, RELOQ Expr
 |---|---|---|
 | Foundation | Server, database, logins (office: email + password, drivers: phone + password), roles, team management, password reset | ✅ |
 | 1 | Jobs (Request #, LOT #, Service Type, Move Type, Storage in Transit, crew), item inventory with catalog, condition codes and photos, materials, CF / weight, pickup review + Customer / Carrier signatures, inventory PDF | ✅ |
-| 2 | Bingo (QR scan with the camera or numeric keypad, Check All), 2 or 4 verification stages in order, damage reports with photos, hand-over signatures, delivery signatures (job completed), Storage page with 6-month alert, Bingo PDF per stage | ✅ |
+| 2 | Bingo (QR scan with the camera or numeric keypad, Check All), 2 or 4 verification stages in order, damage reports with photos, hand-over signatures, delivery signatures (job completed), Storage page (days in the warehouse), Bingo PDF per stage | ✅ |
 | 3 | Customer's Turn, customer pages, feedback, links by email / SMS, reports, CSV export, alerts | ✅ Done |
 
 ## Roles

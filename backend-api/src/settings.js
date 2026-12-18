@@ -1,13 +1,12 @@
 // Setările biroului, păstrate în tabelul `settings`. Valorile lipsă iau valoarea implicită de mai jos.
 import { pool } from './db.js';
-import { PICKUP_AGREEMENT, DELIVERY_AGREEMENT, STORAGE_ALERT_DAYS } from './inventory.js';
+import { PICKUP_AGREEMENT, DELIVERY_AGREEMENT } from './inventory.js';
 
 export const SETTING_DEFAULTS = {
     googleReviewUrl: '',
     yelpReviewUrl: '',
     alertEmails: '', // gol = emailul administratorului
     linkDays: '30', // câte zile după livrare rămâne valabil linkul clientului
-    storageAlertDays: String(STORAGE_ALERT_DAYS),
     pickupAgreement: PICKUP_AGREEMENT,
     deliveryAgreement: DELIVERY_AGREEMENT
 };

@@ -178,8 +178,4 @@ export const HANDOVER = {
     warehouse_out: { handed: 'Handed over by (warehouse)', received: 'Received by (crew)' }
 };
 
-/** Termenul de depozitare: 6 luni; biroul primește alertă cu 30 de zile înainte. */
-export const STORAGE_LIMIT_DAYS = 183;
-export const STORAGE_ALERT_DAYS = 30;
-
 export const round2 = (n) => Math.round(Number(n) * 100) / 100;

@@ -7,7 +7,7 @@ import '../styles/Stage.css';
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** Depozitul: joburile cu obiecte în depozit, de când, câte obiecte, alertă înainte de termenul de 6 luni. */
+/** Depozitul: joburile cu obiecte în depozit, de când și de câte zile, câte obiecte. Fără limită de timp. */
 const StoragePage = () => {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
@@ -15,15 +15,13 @@ const StoragePage = () => {
         api.storage().then(setData).catch((e) => setError(e.message));
     }, []);
 
-    const alerts = data ? data.jobs.filter((j) => j.alert).length : 0;
-
     return (
         <section className="page">
             <div className="page-head">
                 <div>
                     <h1>Storage</h1>
                     <p className="muted">
-                        Jobs with items in the warehouse. Limit: 6 months; alert {data?.alertDays || 30} days before.
+                        Jobs with items in the warehouse and how many days they have been there.
                     </p>
                 </div>
             </div>
@@ -37,15 +35,10 @@ const StoragePage = () => {
                 </div>
             ) : (
                 <>
-                    {alerts > 0 && (
-                        <p className="notice">
-                            {alerts} job{alerts > 1 ? 's are' : ' is'} close to or past the 6-month storage limit.
-                        </p>
-                    )}
                     <ul className="storage-list">
                         {data.jobs.map((j) => (
                             <li key={j.id}>
-                                <Link to={`/jobs/${j.id}`} className={`storage-row ${j.alert || ''}`}>
+                                <Link to={`/jobs/${j.id}`} className="storage-row">
                                     <span className="storage-main">
                                         <span className="job-no">
                                             #{j.requestNo}
@@ -58,8 +51,8 @@ const StoragePage = () => {
                                         </span>
                                     </span>
                                     <span className="storage-days">
-                                        <strong>{j.days} days</strong>
-                                        <span>{j.daysLeft < 0 ? `${-j.daysLeft} days over the limit` : `${j.daysLeft} days left`}</span>
+                                        <strong>{j.days === 0 ? 'Today' : `${j.days} ${j.days === 1 ? 'day' : 'days'}`}</strong>
+                                        <span>in the warehouse</span>
                                     </span>
                                 </Link>
                             </li>

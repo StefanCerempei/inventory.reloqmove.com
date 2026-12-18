@@ -19,7 +19,6 @@ import publicRoutes from './src/routes/public.js';
 import settingsRoutes from './src/routes/settings.js';
 import dashboardRoutes from './src/routes/dashboard.js';
 import reportRoutes from './src/routes/reports.js';
-import { startStorageAlerts } from './src/storageAlerts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../frontend-client/dist');
@@ -115,7 +114,6 @@ async function start() {
         try {
             await migrate();
             console.log('[inventory] Baza de date este pregătită.');
-            startStorageAlerts();
         } catch (err) {
             console.error(`[inventory] Migrarea bazei de date a eșuat (${err.code || err.message}).`);
         }

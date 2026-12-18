@@ -15,7 +15,6 @@ const settingsSchema = z.object({
     yelpReviewUrl: url,
     alertEmails: z.string().trim().max(1000),
     linkDays: z.coerce.number().int().min(1).max(3650),
-    storageAlertDays: z.coerce.number().int().min(1).max(180),
     pickupAgreement: z.string().trim().min(20).max(3000),
     deliveryAgreement: z.string().trim().min(20).max(3000)
 });
@@ -32,9 +31,7 @@ router.put('/settings', requireAdmin, async (req, res) => {
                   ? 'The agreement texts need at least 20 characters.'
                   : field === 'linkDays'
                     ? 'Link validity must be between 1 and 3650 days.'
-                    : field === 'storageAlertDays'
-                      ? 'The storage alert must be between 1 and 180 days.'
-                      : 'Check the settings.';
+                    : 'Check the settings.';
         return res.status(400).json({ error: msg });
     }
     const bad = parsed.data.alertEmails

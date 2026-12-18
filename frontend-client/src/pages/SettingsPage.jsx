@@ -61,15 +61,11 @@ const SettingsPage = () => {
 
                 <div className="card">
                     <h2>Office alerts</h2>
-                    <p className="muted">Emails for completed jobs, negative feedback and storage deadlines. Empty = all active admins.</p>
+                    <p className="muted">Emails for completed jobs and negative feedback. Empty = all active admins.</p>
                     <div className="settings-grid">
                         <label className="field wide">
                             <span>Alert emails (comma separated)</span>
                             <input type="text" inputMode="email" placeholder="office@reloqmove.com, dan@reloqmove.com" value={form.alertEmails} onChange={set('alertEmails')} />
-                        </label>
-                        <label className="field">
-                            <span>Storage alert (days before the 6-month limit)</span>
-                            <input type="number" min="1" max="180" value={form.storageAlertDays} onChange={set('storageAlertDays')} required />
                         </label>
                         <label className="field">
                             <span>Customer link active after delivery (days)</span>
