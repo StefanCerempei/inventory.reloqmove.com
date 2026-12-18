@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Logo from '../components/Logo';
 import { api } from '../api/client';
+import { useAuth, homeFor } from '../context/AuthContext';
 
 const AuthFrame = ({ title, children }) => (
     <div className="auth-page">
@@ -42,10 +43,10 @@ export const ForgotPasswordPage = () => {
     return (
         <AuthFrame title="Forgot your password?">
             {sent ? (
-                <p className="form-success">If an office account uses {email}, we sent it a link to choose a new password. Check your inbox.</p>
+                <p className="form-success">If an account uses {email}, we sent it a link to choose a new password. Check your inbox.</p>
             ) : (
                 <form onSubmit={submit} className="form" noValidate>
-                    <p className="muted">Enter the email of your office account. Drivers: ask the office to reset your password.</p>
+                    <p className="muted">Enter the email you log in with. If you log in with a phone number, ask the office to reset your password.</p>
                     <label className="field">
                         <span>Email</span>
                         <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -63,6 +64,9 @@ export const ForgotPasswordPage = () => {
 export const ResetPasswordPage = () => {
     const [params] = useSearchParams();
     const token = params.get('token') || '';
+    const invite = params.get('invite') === '1';
+    const { setUser } = useAuth();
+    const navigate = useNavigate();
     const [password, setPassword] = useState('');
     const [done, setDone] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -73,7 +77,13 @@ export const ResetPasswordPage = () => {
         setBusy(true);
         setError('');
         try {
-            await api.resetPassword(token, password);
+            const res = await api.resetPassword(token, password);
+            // Parola e salvată și sesiunea pornită: direct în aplicație.
+            if (res.user) {
+                setUser(res.user);
+                navigate(homeFor(res.user), { replace: true });
+                return;
+            }
             setDone(true);
         } catch (err) {
             setError(err.message);
@@ -83,18 +93,19 @@ export const ResetPasswordPage = () => {
     };
 
     return (
-        <AuthFrame title="Choose a new password">
+        <AuthFrame title={invite ? 'Choose your password' : 'Choose a new password'}>
             {done ? (
-                <p className="form-success">Your password was changed. You can log in now.</p>
+                <p className="form-success">Your password was saved. You can log in now.</p>
             ) : (
                 <form onSubmit={submit} className="form" noValidate>
+                    {invite && <p className="muted">Welcome to RELOQ Inventory. Choose a password; next time you log in with your email and this password.</p>}
                     <label className="field">
-                        <span>New password (at least 8 characters)</span>
+                        <span>{invite ? 'Password' : 'New password'} (at least 8 characters)</span>
                         <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                     </label>
                     {error && <p className="form-error" role="alert">{error}</p>}
                     <button type="submit" className="btn primary block" disabled={busy || password.length < 8 || !token}>
-                        {busy ? 'Saving…' : 'Save new password'}
+                        {busy ? 'Saving…' : invite ? 'Save and continue' : 'Save new password'}
                     </button>
                 </form>
             )}

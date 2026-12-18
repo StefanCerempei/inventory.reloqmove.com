@@ -48,6 +48,7 @@ export const api = {
     updateMember: (id, data) => request(`/team/${id}`, { method: 'PATCH', body: data }),
     setMemberPassword: (id, password) => request(`/team/${id}/password`, { method: 'POST', body: { password } }),
     setMemberActive: (id, active) => request(`/team/${id}/active`, { method: 'POST', body: { active } }),
+    inviteMember: (id) => request(`/team/${id}/invite`, { method: 'POST' }),
 
     jobMeta: () => request('/jobs/meta'),
     jobStats: () => request('/jobs/stats'),

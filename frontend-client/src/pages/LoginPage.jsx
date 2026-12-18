@@ -32,7 +32,9 @@ const LoginPage = () => {
         setError('');
         setBusy(true);
         try {
-            const { user: u } = mode === 'driver' ? await api.driverLogin(phone, password) : await api.login(email, password);
+            // Șoferul poate intra cu telefonul sau cu emailul primit în invitație.
+            const byEmail = mode === 'office' || phone.includes('@');
+            const { user: u } = byEmail ? await api.login(mode === 'office' ? email : phone.trim(), password) : await api.driverLogin(phone, password);
             setUser(u);
             navigate(homeFor(u), { replace: true });
         } catch (err) {
@@ -69,14 +71,20 @@ const LoginPage = () => {
                 <form onSubmit={submit} className="form" noValidate>
                     {mode === 'driver' ? (
                         <label className="field">
-                            <span>Phone number</span>
+                            <span>Email or phone number</span>
                             <input
-                                type="tel"
-                                inputMode="tel"
+                                type="text"
+                                inputMode="email"
                                 autoComplete="username"
-                                placeholder="(508) 555-0142"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                placeholder="you@email.com or (508) 555-0142"
                                 value={phone}
-                                onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                                onChange={(e) => {
+                                    const v = e.target.value;
+                                    // Doar cifre: îl formatăm ca telefon; altfel e email.
+                                    setPhone(/^[\d\s()+-]*$/.test(v) && /\d/.test(v) ? formatPhoneInput(v) : v);
+                                }}
                                 required
                             />
                         </label>
@@ -102,18 +110,15 @@ const LoginPage = () => {
                         </div>
                     </label>
                     {error && <p className="form-error" role="alert">{error}</p>}
-                    <button type="submit" className="btn primary block" disabled={busy || !password || (mode === 'driver' ? phone.replace(/\D/g, '').length < 10 : !email)}>
+                    <button type="submit" className="btn primary block" disabled={busy || !password || (mode === 'driver' ? !(phone.includes('@') || phone.replace(/\D/g, '').length >= 10) : !email)}>
                         {busy ? 'Logging in…' : 'Log in'}
                     </button>
                 </form>
 
-                {mode === 'office' ? (
-                    <Link to="/forgot-password" className="auth-link">
-                        Forgot your password?
-                    </Link>
-                ) : (
-                    <p className="auth-hint">Forgot your password? Ask the office to reset it for you.</p>
-                )}
+                <Link to="/forgot-password" className="auth-link">
+                    Forgot your password?
+                </Link>
+                {mode === 'driver' && <p className="auth-hint">Logging in with a phone number? Ask the office to reset your password.</p>}
             </div>
         </div>
     );

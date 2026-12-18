@@ -34,8 +34,6 @@ const greeting = () => {
 };
 
 const ICONS = {
-    storage: 'M3 10 12 4l9 6v10H3zM8 20v-6h8v6',
-    feedback: 'M7 10v10H4V10zM7 10l4-7c1.7 0 3 1.3 3 3v3h5a2 2 0 0 1 2 2.3l-1.2 6.6A2 2 0 0 1 17.8 20H7',
     damage: 'M12 3 2 20h20zM12 10v4M12 17v.5',
     sticker: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2M20 14v2M14 18v2h2M18 18h2v2'
 };
@@ -47,25 +45,168 @@ const Icon = ({ d }) => (
 
 const Empty = ({ children }) => <p className="dash-empty">{children}</p>;
 
+const initials = (name) =>
+    name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('');
+
+/** Adăugare rapidă: nume + email → șoferul primește invitația și își alege parola. */
+const AddDriver = ({ onDone, onCancel }) => {
+    const [fullName, setFullName] = useState('');
+    const [email, setEmail] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const submit = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+            const { user, invited } = await api.addMember({ role: 'driver', fullName: fullName.trim(), email: email.trim(), phone: '', password: '' });
+            onDone(
+                invited
+                    ? `${user.fullName} was added. We emailed ${user.email} a link to choose a password and start scanning.`
+                    : `${user.fullName} was added, but the invite email could not be sent. Open Team to send it again.`
+            );
+        } catch (err) {
+            setError(err.message);
+            setBusy(false);
+        }
+    };
+    return (
+        <form className="crew-form" onSubmit={submit} noValidate>
+            <label className="field">
+                <span>Driver name</span>
+                <input value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="off" autoFocus />
+            </label>
+            <label className="field">
+                <span>Email</span>
+                <input type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder="driver@email.com" />
+            </label>
+            <div className="crew-form-actions">
+                <button type="submit" className="btn primary" disabled={busy || fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim())}>
+                    {busy ? 'Sending…' : 'Add & send invite'}
+                </button>
+                <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>
+                    Cancel
+                </button>
+            </div>
+            {error && <p className="form-error">{error}</p>}
+        </form>
+    );
+};
+
+/** Toată echipa de pe teren, sus de tot: cine e pe ce job acum / azi. */
+const Crew = ({ crew, onChanged }) => {
+    const [adding, setAdding] = useState(false);
+    const [msg, setMsg] = useState('');
+    const [error, setError] = useState('');
+    const active = crew.filter((m) => m.active);
+    const resend = async (m) => {
+        setMsg('');
+        setError('');
+        try {
+            await api.inviteMember(m.id);
+            setMsg(`Invite sent again to ${m.email}.`);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+    return (
+        <div className="card dash-card crew-card">
+            <div className="dash-head">
+                <h2>
+                    Crew <span className="crew-total">{active.length}</span>
+                </h2>
+                <div className="row">
+                    <Link to="/office/team" className="dash-more">
+                        Manage team →
+                    </Link>
+                    {!adding && (
+                        <button type="button" className="btn primary small" onClick={() => { setAdding(true); setMsg(''); setError(''); }}>
+                            + Add driver
+                        </button>
+                    )}
+                </div>
+            </div>
+            {adding && (
+                <AddDriver
+                    onCancel={() => setAdding(false)}
+                    onDone={(text) => {
+                        setAdding(false);
+                        setMsg(text);
+                        onChanged();
+                    }}
+                />
+            )}
+            {msg && <p className="form-success">{msg}</p>}
+            {error && <p className="form-error">{error}</p>}
+            {active.length === 0 ? (
+                !adding && <Empty>No drivers yet. Add a driver with their name and email: they get a link to log in and scan items.</Empty>
+            ) : (
+                <ul className="crew-grid">
+                    {active.map((m) => {
+                        const status = m.liveJob
+                            ? { cls: 'live', text: `${m.liveJob.stage} · #${m.liveJob.requestNo}`, to: m.liveJob.kind === 'pickup' ? `/jobs/${m.liveJob.id}` : `/jobs/${m.liveJob.id}/stages/${m.liveJob.kind}` }
+                            : m.todayJob
+                              ? { cls: 'today', text: `Today · #${m.todayJob.requestNo} ${m.todayJob.customerName}`, to: `/jobs/${m.todayJob.id}` }
+                              : { cls: '', text: m.openJobs ? `${m.openJobs} open job${m.openJobs > 1 ? 's' : ''}` : 'No jobs assigned' };
+                        return (
+                            <li key={m.id} className={`crew-member ${status.cls}`}>
+                                <span className="crew-avatar" aria-hidden="true">
+                                    {initials(m.fullName)}
+                                </span>
+                                <span className="crew-text">
+                                    <strong>{m.fullName}</strong>
+                                    {status.to ? (
+                                        <Link to={status.to} className="crew-status">
+                                            {status.text}
+                                        </Link>
+                                    ) : (
+                                        <span className="crew-status">{status.text}</span>
+                                    )}
+                                    <small>{m.email || m.phone}</small>
+                                    {!m.joined && (
+                                        <span className="crew-invite">
+                                            Invite pending
+                                            {m.email && (
+                                                <button type="button" className="link-btn" onClick={() => resend(m)}>
+                                                    Resend
+                                                </button>
+                                            )}
+                                        </span>
+                                    )}
+                                </span>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
+    );
+};
+
 /** Dashboard-ul biroului: ce se întâmplă azi, ce cere atenție, ce urmează. */
 const OfficeDashboard = () => {
     const { user } = useAuth();
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
 
+    const load = () =>
+        api.dashboard()
+            .then((d) => {
+                setData(d);
+                setError('');
+            })
+            .catch((e) => setError(e.message));
     useEffect(() => {
-        const load = () =>
-            api.dashboard()
-                .then((d) => {
-                    setData(d);
-                    setError('');
-                })
-                .catch((e) => setError(e.message));
         load();
         // Se actualizează singur cât timp pagina e deschisă (echipele lucrează pe teren).
         const t = setInterval(() => document.visibilityState === 'visible' && load(), 60000);
         return () => clearInterval(t);
-    }, []);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const c = data?.counts;
     const cards = [
@@ -94,6 +235,8 @@ const OfficeDashboard = () => {
                 </div>
             </div>
 
+            {data && <Crew crew={data.crew} onChanged={load} />}
+
             <div className="stats">
                 {cards.map((k) => (
                     <Link key={k.label} to={k.to} className="stat stat-link">
@@ -115,7 +258,7 @@ const OfficeDashboard = () => {
                                 {data.attention.length > 0 && <span className="dash-count">{data.attention.length}</span>}
                             </div>
                             {data.attention.length === 0 ? (
-                                <Empty>All clear — no damage, missing items, negative feedback or storage deadlines.</Empty>
+                                <Empty>All clear — no damage, missing items or unknown stickers.</Empty>
                             ) : (
                                 <ul className="dash-list">
                                     {data.attention.map((a, i) => (

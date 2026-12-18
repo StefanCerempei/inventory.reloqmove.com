@@ -1,9 +1,8 @@
 // Dashboard-ul biroului: cifre, mutările din zilele următoare, ce e în lucru acum, ce cere atenție, activitatea recentă.
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { requireOffice } from '../auth.js';
-import { STAGES, STORAGE_LIMIT_DAYS } from '../inventory.js';
-import { getSettings } from '../settings.js';
+import { requireOffice, formatPhone } from '../auth.js';
+import { STAGES } from '../inventory.js';
 
 const router = Router();
 router.use(requireOffice);
@@ -25,10 +24,7 @@ const ACTIVITY = {
 };
 
 router.get('/', async (_req, res) => {
-    const settings = await getSettings();
-    const alertDays = Number(settings.storageAlertDays) || 30;
-
-    const [[[counts]], [upcoming], [live], [storage], [damages], [feedback], [strangers], [activity]] = await Promise.all([
+    const [[[counts]], [upcoming], [live], [crew], [damages], [strangers], [activity]] = await Promise.all([
         pool.query(
             `SELECT
                 SUM(status = 'open') AS active,
@@ -58,13 +54,19 @@ router.get('/', async (_req, res) => {
               ORDER BY s.started_at DESC
               LIMIT 10`
         ),
+        // Echipa: toți șoferii, cu ce fac azi
         pool.query(
-            `SELECT j.id, j.request_no, j.customer_name, DATEDIFF(NOW(), a.completed_at) AS days
-               FROM jobs j
-               JOIN job_stages a ON a.job_id = j.id AND a.kind = 'warehouse_in' AND a.status = 'done'
-               JOIN job_stages b ON b.job_id = j.id AND b.kind = 'warehouse_out' AND b.status <> 'done'
-              WHERE j.status = 'open' AND DATEDIFF(NOW(), a.completed_at) >= ?`,
-            [STORAGE_LIMIT_DAYS - alertDays]
+            `SELECT u.id, u.full_name, u.email, u.phone, u.active, u.last_login_at,
+                    (SELECT COUNT(*) FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id WHERE jd.user_id = u.id AND j.status = 'open') AS open_jobs,
+                    (SELECT JSON_OBJECT('id', j.id, 'requestNo', j.request_no, 'customerName', j.customer_name)
+                       FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id
+                      WHERE jd.user_id = u.id AND j.status = 'open' AND j.move_date = CURDATE() ORDER BY j.id LIMIT 1) AS today_job,
+                    (SELECT JSON_OBJECT('id', j.id, 'requestNo', j.request_no, 'customerName', j.customer_name, 'kind', s.kind)
+                       FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id JOIN job_stages s ON s.job_id = j.id AND s.status = 'in_progress'
+                      WHERE jd.user_id = u.id AND j.status = 'open' ORDER BY s.started_at DESC LIMIT 1) AS live_job
+               FROM users u
+              WHERE u.role = 'driver'
+              ORDER BY u.active DESC, u.full_name`
         ),
         // Daune / lipsuri din ultimele 14 zile, pe job
         pool.query(
@@ -73,12 +75,6 @@ router.get('/', async (_req, res) => {
                FROM damage_reports d JOIN jobs j ON j.id = d.job_id
               WHERE d.created_at >= NOW() - INTERVAL 14 DAY
               GROUP BY j.id ORDER BY last_at DESC LIMIT 8`
-        ),
-        pool.query(
-            `SELECT j.id, j.request_no, j.customer_name, f.message, f.created_at
-               FROM job_feedback f JOIN jobs j ON j.id = f.job_id
-              WHERE f.rating = 'bad' AND f.created_at >= NOW() - INTERVAL 30 DAY
-              ORDER BY f.created_at DESC LIMIT 5`
         ),
         pool.query(
             `SELECT j.id, j.request_no, j.customer_name, COUNT(*) AS n, MAX(a.created_at) AS last_at
@@ -99,23 +95,6 @@ router.get('/', async (_req, res) => {
 
     const job = (r) => ({ id: r.id, requestNo: r.request_no, customerName: r.customer_name });
     const attention = [
-        ...storage.map((r) => {
-            const left = STORAGE_LIMIT_DAYS - Number(r.days);
-            return {
-                type: 'storage',
-                level: left < 0 ? 'high' : 'mid',
-                job: job(r),
-                text: left < 0 ? `In storage ${r.days} days — ${-left} days over the 6-month limit` : `In storage ${r.days} days — ${left} days left`,
-                to: '/office/storage'
-            };
-        }),
-        ...feedback.map((r) => ({
-            type: 'feedback',
-            level: 'high',
-            job: job(r),
-            text: `Not good: “${String(r.message || '').slice(0, 140)}${String(r.message || '').length > 140 ? '…' : ''}”`,
-            at: new Date(r.created_at).toISOString()
-        })),
         ...damages.map((r) => {
             const parts = [];
             if (Number(r.missing)) parts.push(`${r.missing} missing`);
@@ -131,7 +110,31 @@ router.get('/', async (_req, res) => {
         }))
     ];
 
+    const parse = (v) => {
+        if (!v) return null;
+        if (typeof v === 'object') return v;
+        try {
+            return JSON.parse(v);
+        } catch {
+            return null;
+        }
+    };
+
     res.json({
+        crew: crew.map((u) => {
+            const liveJob = parse(u.live_job);
+            return {
+                id: u.id,
+                fullName: u.full_name,
+                email: u.email || '',
+                phone: formatPhone(u.phone) || '',
+                active: Boolean(u.active),
+                joined: Boolean(u.last_login_at),
+                openJobs: Number(u.open_jobs) || 0,
+                todayJob: parse(u.today_job),
+                liveJob: liveJob ? { ...liveJob, stage: STAGES[liveJob.kind] } : null
+            };
+        }),
         counts: {
             today: Number(counts.today) || 0,
             thisMonth: Number(counts.this_month) || 0,

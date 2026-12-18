@@ -57,3 +57,30 @@
     .dash-card { padding: 16px 14px 8px; }
     .day-chip { width: 74px; font-size: 11.5px; }
 }
+
+/* Echipa (sus de tot) */
+.crew-card { margin-bottom: 16px; }
+.crew-total { margin-left: 4px; color: var(--muted); font-size: 15px; font-weight: 600; }
+.crew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 6px 0 10px; padding: 0; list-style: none; }
+.crew-member { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.crew-member.live { border-color: rgba(52, 211, 153, 0.45); }
+.crew-member.today { border-color: var(--accent-ring, rgba(255, 90, 80, 0.4)); }
+.crew-avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 700; }
+.crew-member.live .crew-avatar { background: var(--go-soft); color: var(--go); box-shadow: 0 0 0 2px var(--go); }
+.crew-member.today .crew-avatar { background: var(--accent-soft); color: var(--accent); }
+.crew-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.crew-text strong { font-size: 14.5px; }
+.crew-text small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.crew-status { overflow: hidden; color: var(--text-2); font-size: 13px; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+a.crew-status:hover { text-decoration: underline; }
+.crew-member.live .crew-status { color: var(--go); font-weight: 600; }
+.crew-member.today .crew-status { color: var(--accent); font-weight: 600; }
+.crew-invite { display: inline-flex; align-items: center; gap: 8px; margin-top: 2px; color: #fcd34d; font-size: 12px; font-weight: 600; }
+.crew-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 6px 0 14px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); }
+.crew-form-actions { display: flex; grid-column: 1 / -1; gap: 10px; }
+.crew-form .form-error { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+    .crew-form { grid-template-columns: 1fr; }
+    .crew-form-actions .btn { flex: 1; }
+    .crew-card .dash-head { flex-wrap: wrap; }
+}

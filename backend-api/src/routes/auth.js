@@ -8,6 +8,7 @@ import { pool } from '../db.js';
 import { config } from '../config.js';
 import { setSessionCookie, clearSessionCookie, publicUser, normalizePhone, audit } from '../auth.js';
 import { sendMail, layout, esc } from '../mailer.js';
+import { hashToken } from '../invite.js';
 
 const router = Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
@@ -23,11 +24,11 @@ async function finishLogin(res, row) {
     res.json({ user: publicUser(row) });
 }
 
-/** POST /api/auth/login { email, password } — administrator și dispecer. */
+/** POST /api/auth/login { email, password } — oricine are email (birou și șoferii adăugați cu email). */
 router.post('/login', loginLimiter, async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    const [rows] = await pool.query("SELECT * FROM users WHERE email = ? AND role IN ('admin', 'dispatcher')", [email]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
     const row = rows[0];
     const ok = await bcrypt.compare(password, row?.password_hash || DUMMY_HASH);
     if (!row || !ok) return res.status(401).json({ error: WRONG });
@@ -70,16 +71,14 @@ router.post('/change-password', loginLimiter, async (req, res) => {
     res.json({ ok: true });
 });
 
-const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
 /**
- * POST /api/auth/forgot-password { email } — doar conturile de birou (au email).
- * Șoferii își resetează parola prin administrator / dispecer.
+ * POST /api/auth/forgot-password { email } — orice cont cu email (șoferii fără email: prin birou).
  * Răspunsul e același dacă emailul există sau nu.
  */
 router.post('/forgot-password', resetLimiter, async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
-    const [rows] = await pool.query("SELECT * FROM users WHERE email = ? AND role IN ('admin', 'dispatcher') AND active = 1", [email]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ? AND active = 1', [email]);
     const row = rows[0];
     if (row && config.appUrl) {
         const token = crypto.randomBytes(32).toString('base64url');
@@ -122,7 +121,10 @@ router.post('/reset-password', resetLimiter, async (req, res) => {
         reset.user_id
     ]);
     await audit(reset.user_id, 'password_reset', 'user', reset.user_id);
-    res.json({ ok: true });
+    // Parola e aleasă: intră direct în aplicație (și din invitație).
+    const [[fresh]] = await pool.query('SELECT * FROM users WHERE id = ?', [reset.user_id]);
+    if (!fresh.active) return res.json({ ok: true, user: null });
+    await finishLogin(res, fresh);
 });
 
 export default router;

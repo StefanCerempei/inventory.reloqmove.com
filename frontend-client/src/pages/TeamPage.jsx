@@ -56,17 +56,20 @@ const MemberForm = ({ initial, roles, onSave, onCancel }) => {
                 <input value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="off" />
             </label>
             <label className="field">
-                <span>Phone{role === 'driver' ? ' (used to log in)' : ' (optional)'}</span>
+                <span>Phone (optional)</span>
                 <input type="tel" inputMode="tel" placeholder="(508) 555-0142" value={phone} onChange={(e) => setPhone(formatPhoneInput(e.target.value))} />
             </label>
             <label className="field">
-                <span>Email{role === 'driver' ? ' (optional)' : ' (used to log in)'}</span>
+                <span>Email (used to log in)</span>
                 <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
             </label>
             {!editing && (
                 <label className="field">
-                    <span>Password (at least 8 characters)</span>
-                    <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+                    <span>Password (optional)</span>
+                    <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder="Leave empty to email an invite" />
+                    <small className="muted small">
+                        {password ? 'They log in with this password (at least 8 characters).' : 'They get an email with a link to choose their own password.'}
+                    </small>
                 </label>
             )}
             {editing && (initial.phone !== phone || (initial.email || '') !== email) && (
@@ -74,8 +77,8 @@ const MemberForm = ({ initial, roles, onSave, onCancel }) => {
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="row">
-                <button type="submit" className="btn primary" disabled={busy || fullName.trim().length < 2 || (!editing && password.length < 8)}>
-                    {busy ? 'Saving…' : editing ? 'Save changes' : 'Add'}
+                <button type="submit" className="btn primary" disabled={busy || fullName.trim().length < 2 || (!editing && (password ? password.length < 8 : !email.includes('@')))}>
+                    {busy ? 'Saving…' : editing ? 'Save changes' : password ? 'Add' : 'Add & send invite'}
                 </button>
                 <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>
                     Cancel
@@ -150,6 +153,17 @@ const TeamPage = () => {
         }
     };
 
+    const invite = async (m) => {
+        setMsg('');
+        setError('');
+        try {
+            await api.inviteMember(m.id);
+            setMsg(`We emailed ${m.email} a link to choose a password.`);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
     const shown = (users || []).filter((u) => filter === 'all' || (filter === 'office' ? u.role !== 'driver' : u.role === 'driver'));
 
     return (
@@ -171,9 +185,15 @@ const TeamPage = () => {
                     roles={canManage}
                     onCancel={() => setAdding(false)}
                     onSave={async (data) => {
-                        const { user: created } = await api.addMember(data);
+                        const { user: created, invited } = await api.addMember(data);
                         setAdding(false);
-                        setMsg(`${created.fullName} was added. They can log in now.`);
+                        setMsg(
+                            data.password
+                                ? `${created.fullName} was added. They can log in now.`
+                                : invited
+                                  ? `${created.fullName} was added. We emailed ${created.email} a link to choose a password.`
+                                  : `${created.fullName} was added, but the invite email could not be sent. Use “Send invite” or “Reset password”.`
+                        );
                         load();
                     }}
                 />
@@ -224,7 +244,7 @@ const TeamPage = () => {
                                     <div className="member-meta">
                                         {m.phone && <span>{m.phone}</span>}
                                         {m.email && <span>{m.email}</span>}
-                                        <span>Last login: {fmtDate(m.lastLoginAt)}</span>
+                                        <span>{m.lastLoginAt ? `Last login: ${fmtDate(m.lastLoginAt)}` : 'Not logged in yet'}</span>
                                     </div>
                                     {resetting === m.id && (
                                         <PasswordReset
@@ -241,8 +261,13 @@ const TeamPage = () => {
                                         <button type="button" className="btn ghost small" onClick={() => { setEditing(m); setAdding(false); setMsg(''); }}>
                                             Edit
                                         </button>
+                                        {m.email && m.active && (
+                                            <button type="button" className="btn ghost small" onClick={() => invite(m)}>
+                                                {m.lastLoginAt ? 'Email a password link' : 'Send invite again'}
+                                            </button>
+                                        )}
                                         <button type="button" className="btn ghost small" onClick={() => { setResetting(m.id); setMsg(''); }}>
-                                            Reset password
+                                            Set password
                                         </button>
                                         <button type="button" className={`btn small ${m.active ? 'danger' : 'ghost'}`} onClick={() => toggleActive(m)}>
                                             {m.active ? 'Disable' : 'Enable'}
