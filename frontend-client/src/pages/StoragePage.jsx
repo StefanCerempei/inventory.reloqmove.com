@@ -1,9 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { fmtCf } from '../lib/jobs';
 import '../styles/Jobs.css';
 import '../styles/Stage.css';
+
+const norm = (v) => String(v || '').toLowerCase();
+const digits = (v) => String(v || '').replace(/\D/g, '');
+
+/** Caută după nume, Request #, LOT #, telefon, adresă, obiecte sau numărul stickerului. */
+function matches(j, q) {
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    const hay = norm([j.customerName, j.requestNo, j.lotNo, j.customerPhone, j.deliveryAddress, j.itemList].join(' '));
+    const phone = digits(j.customerPhone);
+    return words.every((w) => hay.includes(w.replace(/^#/, '')) || (digits(w).length >= 3 && phone.includes(digits(w))));
+}
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -11,6 +22,8 @@ const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'sho
 const StoragePage = () => {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [q, setQ] = useState('');
+    const shown = useMemo(() => (data ? (q.trim() ? data.jobs.filter((j) => matches(j, q)) : data.jobs) : []), [data, q]);
     useEffect(() => {
         api.storage().then(setData).catch((e) => setError(e.message));
     }, []);
@@ -25,6 +38,18 @@ const StoragePage = () => {
                     </p>
                 </div>
             </div>
+            {data && data.jobs.length > 0 && (
+                <div className="jobs-toolbar">
+                    <input
+                        type="search"
+                        className="search-input"
+                        placeholder="Name, Request #, LOT #, phone, item or sticker"
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                        aria-label="Search storage"
+                    />
+                </div>
+            )}
             {error && <p className="form-error">{error}</p>}
             {!data ? (
                 <p className="muted">Loading…</p>
@@ -33,10 +58,15 @@ const StoragePage = () => {
                     <strong>Nothing in storage</strong>
                     <span>Jobs appear here after Warehouse Unloading is closed.</span>
                 </div>
+            ) : shown.length === 0 ? (
+                <div className="empty">
+                    <strong>No matches</strong>
+                    <span>Nothing in storage matches “{q.trim()}”.</span>
+                </div>
             ) : (
                 <>
                     <ul className="storage-list">
-                        {data.jobs.map((j) => (
+                        {shown.map((j) => (
                             <li key={j.id}>
                                 <Link to={`/jobs/${j.id}`} className="storage-row">
                                     <span className="storage-main">
