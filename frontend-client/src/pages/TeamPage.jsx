@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-const ROLE_LABEL = { admin: 'Administrator', dispatcher: 'Dispatcher', driver: 'Driver' };
+const ROLE_LABEL = { admin: 'Administrator', developer: 'Developer', dispatcher: 'Dispatcher', driver: 'Driver' };
 
 const formatPhoneInput = (value) => {
     let d = value.replace(/\D/g, '');
@@ -171,7 +171,7 @@ const TeamPage = () => {
             <div className="page-head">
                 <div>
                     <h1>Team</h1>
-                    <p className="muted">{user.role === 'admin' ? 'Office accounts and drivers.' : 'Drivers and crew leads.'}</p>
+                    <p className="muted">{user.role === 'admin' || user.role === 'developer' ? 'Office accounts and drivers.' : 'Drivers and crew leads.'}</p>
                 </div>
                 {!adding && !editing && (
                     <button type="button" className="btn primary" onClick={() => setAdding(true)}>

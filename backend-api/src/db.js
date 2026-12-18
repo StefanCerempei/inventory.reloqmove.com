@@ -39,6 +39,13 @@ async function addColumnIfMissing(table, column, definition) {
 }
 
 async function addColumns() {
+    // Rolul Developer (acces complet, ca administratorul) pentru bazele create înainte de el
+    const [[roleCol]] = await pool.query(
+        "SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'"
+    );
+    if (roleCol && !String(roleCol.t).includes('developer')) {
+        await pool.query("ALTER TABLE users MODIFY role ENUM('admin', 'developer', 'dispatcher', 'driver') NOT NULL");
+    }
     // Linkul clientului (fără cont) și finalizarea livrării
     await addColumnIfMissing('jobs', 'public_token', 'CHAR(32) NULL');
     await addColumnIfMissing('jobs', 'completed_at', 'DATETIME NULL');

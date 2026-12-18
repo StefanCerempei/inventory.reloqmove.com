@@ -34,7 +34,8 @@ const Home = () => {
     return <Navigate to={user ? homeFor(user) : '/login'} replace />;
 };
 
-const OFFICE = ['admin', 'dispatcher'];
+const OFFICE = ['admin', 'developer', 'dispatcher'];
+const ADMIN = ['admin', 'developer'];
 
 const App = () => (
     <AuthProvider>
@@ -59,7 +60,7 @@ const App = () => (
                 <Route path="/office/storage" element={<Protected roles={OFFICE}><StoragePage /></Protected>} />
                 <Route path="/office/reports" element={<Protected roles={OFFICE}><ReportsPage /></Protected>} />
                 <Route path="/office/catalog" element={<Protected roles={OFFICE}><CatalogPage /></Protected>} />
-                <Route path="/office/settings" element={<Protected roles={['admin']}><SettingsPage /></Protected>} />
+                <Route path="/office/settings" element={<Protected roles={ADMIN}><SettingsPage /></Protected>} />
 
                 <Route path="*" element={<Home />} />
             </Routes>

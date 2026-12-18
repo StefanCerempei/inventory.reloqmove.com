@@ -28,7 +28,7 @@ import { layout, sendMail, mailEnabled } from '../mailer.js';
 const router = Router();
 router.use(requireAuth);
 
-export const isOffice = (user) => user.role === 'admin' || user.role === 'dispatcher';
+export const isOffice = (user) => ['admin', 'developer', 'dispatcher'].includes(user.role);
 
 // ---------- Conversii pentru răspunsuri ----------
 

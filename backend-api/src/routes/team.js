@@ -11,15 +11,16 @@ const router = Router();
 router.use(requireOffice);
 
 /** Ce roluri poate gestiona cel logat. */
-const manageable = (user) => (user.role === 'admin' ? ['dispatcher', 'driver'] : ['driver']);
+// Administratorul și developerul au acces complet; contul de administrator se schimbă doar de el însuși.
+const manageable = (user) => (user.role === 'admin' || user.role === 'developer' ? ['developer', 'dispatcher', 'driver'] : ['driver']);
 
 router.get('/', async (req, res) => {
-    const [rows] = await pool.query("SELECT * FROM users ORDER BY active DESC, FIELD(role, 'admin', 'dispatcher', 'driver'), full_name");
+    const [rows] = await pool.query("SELECT * FROM users ORDER BY active DESC, FIELD(role, 'admin', 'developer', 'dispatcher', 'driver'), full_name");
     res.json({ users: rows.map(publicUser), canManage: manageable(req.user) });
 });
 
 const memberSchema = z.object({
-    role: z.enum(['dispatcher', 'driver']),
+    role: z.enum(['developer', 'dispatcher', 'driver']),
     fullName: z.string().trim().min(2).max(120),
     email: z.string().trim().toLowerCase().email().max(190).optional().or(z.literal('')),
     phone: z.string().trim().max(30).optional().or(z.literal('')),
@@ -32,7 +33,7 @@ async function loginFields(role, emailIn, phoneIn, excludeId = 0) {
     const email = emailIn ? emailIn : null;
     const phone = phoneIn ? normalizePhone(phoneIn) : null;
     if (phone && !validPhone(phone)) return { error: 'Enter a 10-digit US phone number.' };
-    if (role === 'dispatcher' && !email) return { error: 'Office accounts log in with their email: enter one.' };
+    if (role !== 'driver' && !email) return { error: 'Office accounts log in with their email: enter one.' };
     if (role === 'driver' && !phone && !email) return { error: 'Enter the driver’s email (or phone number) so they can log in.' };
     if (email) {
         const [[dup]] = await pool.query('SELECT id FROM users WHERE email = ? AND id <> ?', [email, excludeId]);

@@ -159,6 +159,7 @@ button, input, select, textarea { font: inherit; }
 .badge { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
 .badge.admin { background: var(--accent-soft); color: var(--accent); }
 .badge.dispatcher { background: rgba(96, 165, 250, 0.14); color: #93c5fd; }
+.badge.developer { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; }
 .badge.driver { background: var(--go-soft); color: var(--go); }
 .badge.off { background: var(--danger-soft); color: var(--danger); }
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }

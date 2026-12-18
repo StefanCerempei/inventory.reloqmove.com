@@ -68,13 +68,13 @@ export function requireAuth(req, res, next) {
 /** Biroul: administrator sau dispecer. */
 export function requireOffice(req, res, next) {
     if (!req.user) return res.status(401).json({ error: 'Please log in first.' });
-    if (!['admin', 'dispatcher'].includes(req.user.role)) return res.status(403).json({ error: 'Office access only.' });
+    if (!['admin', 'developer', 'dispatcher'].includes(req.user.role)) return res.status(403).json({ error: 'Office access only.' });
     next();
 }
 
 export function requireAdmin(req, res, next) {
     if (!req.user) return res.status(401).json({ error: 'Please log in first.' });
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access only.' });
+    if (req.user.role !== 'admin' && req.user.role !== 'developer') return res.status(403).json({ error: 'Administrator access only.' });
     next();
 }
 

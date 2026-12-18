@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-const ROLE_LABEL = { admin: 'Administrator', dispatcher: 'Dispatcher', driver: 'Driver' };
+const ROLE_LABEL = { admin: 'Administrator', developer: 'Developer', dispatcher: 'Dispatcher', driver: 'Driver' };
 
 const ProfilePage = () => {
     const { user } = useAuth();

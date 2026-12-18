@@ -4,7 +4,7 @@
 -- Administratorul și dispecerul intră cu email + parolă; șoferul cu telefon + parolă.
 CREATE TABLE IF NOT EXISTS users (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    role ENUM('admin', 'dispatcher', 'driver') NOT NULL,
+    role ENUM('admin', 'developer', 'dispatcher', 'driver') NOT NULL,
     full_name VARCHAR(120) NOT NULL,
     email VARCHAR(190) NULL,
     phone VARCHAR(20) NULL,

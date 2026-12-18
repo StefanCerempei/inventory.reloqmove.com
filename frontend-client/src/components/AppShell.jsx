@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
 import { useAuth } from '../context/AuthContext';
 
-const ROLE_LABEL = { admin: 'Administrator', dispatcher: 'Dispatcher', driver: 'Driver' };
+const ROLE_LABEL = { admin: 'Administrator', developer: 'Developer', dispatcher: 'Dispatcher', driver: 'Driver' };
 
 // Iconițe simple (linie), aceeași grosime peste tot
 const ICONS = {
@@ -47,7 +47,7 @@ const AppShell = ({ children }) => {
               { to: '/office/reports', label: 'Reports', icon: 'reports' },
               { to: '/office/team', label: 'Team', icon: 'team' },
               { to: '/office/catalog', label: 'Catalog', icon: 'catalog' },
-              ...(user.role === 'admin' ? [{ to: '/office/settings', label: 'Settings', icon: 'settings' }] : [])
+              ...(user.role === 'admin' || user.role === 'developer' ? [{ to: '/office/settings', label: 'Settings', icon: 'settings' }] : [])
           ]
         : [
               { to: '/jobs', label: 'My Jobs', icon: 'jobs' },
