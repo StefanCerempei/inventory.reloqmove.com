@@ -17,6 +17,7 @@ import jobRoutes from './src/routes/jobs.js';
 import stageRoutes from './src/routes/stages.js';
 import publicRoutes from './src/routes/public.js';
 import settingsRoutes from './src/routes/settings.js';
+import dashboardRoutes from './src/routes/dashboard.js';
 import reportRoutes from './src/routes/reports.js';
 import { startStorageAlerts } from './src/storageAlerts.js';
 
@@ -79,6 +80,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/team', teamRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api', settingsRoutes);
 app.use('/api/jobs', stageRoutes);
 app.use('/api/jobs', jobRoutes);

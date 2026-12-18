@@ -1,0 +1,59 @@
+/* Dashboard-ul biroului */
+.dashboard .stats { margin-bottom: 18px; }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dash-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-card { margin: 0; padding: 18px 18px 10px; }
+.dash-card.attention { border-color: rgba(255, 138, 128, 0.4); }
+.dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.dash-head h2 { margin: 0; font-size: 18px; }
+.dash-count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12.5px; font-weight: 700; text-align: center; }
+.dash-more { color: var(--text-2); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.dash-more:hover { color: var(--text); }
+.dash-empty { margin: 0 0 8px; padding: 14px 0 10px; color: var(--muted); font-size: 14px; }
+
+.dash-list { margin: 0; padding: 0; list-style: none; }
+.dash-list li + li { border-top: 1px solid var(--line); }
+.dash-row { display: flex; align-items: center; gap: 12px; margin: 0 -8px; padding: 11px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
+.dash-row:hover { background: var(--surface); }
+.dash-row small { flex: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.dash-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.dash-text strong { overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+.dash-text > span { overflow: hidden; color: var(--text-2); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.dash-text .dash-meta { color: var(--muted); font-size: 12.5px; }
+.dash-num { color: var(--text) !important; font-family: var(--font-mono); font-size: 14px !important; font-weight: 700; }
+
+.dash-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; }
+.alert-high .dash-icon { background: var(--danger-soft); color: var(--danger); }
+.alert-mid .dash-icon { background: rgba(251, 191, 36, 0.12); color: #fcd34d; }
+
+.live-dot { display: inline-flex; align-items: center; gap: 6px; color: var(--go); font-size: 12.5px; font-weight: 700; }
+.live-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--go); animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .live-dot::before { animation: none; } }
+.mini-bar { display: block; height: 4px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
+.mini-bar span { display: block; height: 100%; border-radius: inherit; background: var(--go); }
+
+.day-chip { flex: none; width: 92px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 700; text-align: center; }
+.day-chip.today { background: var(--accent-soft); color: var(--accent); }
+
+.timeline { margin: 0; padding: 4px 0 6px; list-style: none; }
+.timeline li { position: relative; padding: 0 0 14px 22px; }
+.timeline li::before { content: ''; position: absolute; top: 14px; bottom: -2px; left: 5px; width: 2px; background: var(--line); }
+.timeline li:last-child::before { display: none; }
+.t-dot { position: absolute; top: 5px; left: 0; width: 12px; height: 12px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--panel); }
+.t-job_completed .t-dot, .t-pickup_signed .t-dot { border-color: var(--go); background: var(--go); }
+.t-damage_reported .t-dot { border-color: var(--danger); background: var(--danger); }
+.t-job_created .t-dot { border-color: var(--accent); }
+.timeline a { display: flex; flex-direction: column; gap: 1px; color: inherit; text-decoration: none; }
+.timeline a:hover strong { text-decoration: underline; }
+.timeline strong { font-size: 14px; }
+.timeline span { color: var(--text-2); font-size: 13px; }
+.timeline small { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 900px) {
+    .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+    .dash-card { padding: 16px 14px 8px; }
+    .day-chip { width: 74px; font-size: 11.5px; }
+}
