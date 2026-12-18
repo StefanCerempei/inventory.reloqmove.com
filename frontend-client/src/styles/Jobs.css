@@ -130,14 +130,18 @@
     .sheet { max-height: 94vh; border-radius: 18px 18px 0 0; }
     .sheet-actions { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 }
-.item-top { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+.item-top { position: relative; display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
 .sticker-field input { font-family: var(--font-mono); font-weight: 700; }
-.item-name { position: relative; }
+.item-name { position: static; } /* lista de sugestii ocupă toată lățimea rândului (sticker + item) */
 .item-name > label { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .suggest { position: absolute; top: 100%; right: 0; left: 0; z-index: 5; margin: 4px 0 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); list-style: none; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); }
-.suggest button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px; border: none; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.suggest button:hover { background: var(--surface); }
-.suggest small { flex: none; color: var(--muted); font-size: 12px; }
+.suggest button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border: none; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.suggest button:hover, .suggest button.active { background: var(--surface); }
+.suggest button.active { box-shadow: inset 3px 0 0 var(--accent); }
+.suggest mark { background: none; color: var(--accent); font-weight: 700; }
+.suggest { max-height: 340px; overflow-y: auto; }
+.suggest small { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.suggest-name { font-size: 15px; }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pills button { min-width: 48px; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text-2); font-weight: 600; cursor: pointer; }
 .pills button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }

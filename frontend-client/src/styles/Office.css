@@ -1,6 +1,6 @@
-/* Pagini de birou: Rapoarte, Catalog, Setări */
+/* Pagini de birou: Rapoarte, Setări */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.year-pick select, .catalog-form select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 16px; }
+.year-pick select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 16px; }
 
 .report-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .report-kpis > div { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
@@ -22,25 +22,6 @@
 .csv-row .field { flex: 1 1 150px; }
 .btn.disabled { opacity: 0.5; pointer-events: none; }
 
-.catalog-search { width: 100%; min-height: 46px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 16px; }
-.catalog-list { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); list-style: none; }
-.catalog-list > li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
-.catalog-list > li + li { border-top: 1px solid var(--line); }
-.catalog-list > li.off { opacity: 0.55; }
-.catalog-list > li.editing { display: block; background: var(--surface); }
-.catalog-list > li.empty { border: none; }
-.catalog-name { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.catalog-name small { color: var(--muted); font-size: 12.5px; }
-.catalog-cf { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.catalog-form { display: grid; grid-template-columns: 2fr 1.2fr 0.7fr 0.7fr; gap: 12px; align-items: end; }
-.catalog-form .check { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
-.catalog-form .check input { width: 18px; height: 18px; }
-.catalog-form .form-error { grid-column: 1 / -1; }
-.catalog-form-actions { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 10px; }
-@media (max-width: 640px) {
-    .catalog-form { grid-template-columns: 1fr 1fr; }
-    .catalog-form .field.name { grid-column: 1 / -1; }
-}
 
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
 .settings-grid .wide { grid-column: 1 / -1; }

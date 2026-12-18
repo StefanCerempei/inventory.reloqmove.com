@@ -61,14 +61,21 @@ async function addColumns() {
     // Daunele: raportate de echipă sau de client (Customer's Turn); daună sau obiect lipsă
     await addColumnIfMissing('damage_reports', 'source', "ENUM('crew', 'customer', 'driver') NOT NULL DEFAULT 'crew'");
     await addColumnIfMissing('damage_reports', 'kind', "ENUM('damage', 'missing') NOT NULL DEFAULT 'damage'");
+    // Catalogul: alte denumiri pentru căutare (ex. „fridge” pentru Refrigerator)
+    await addColumnIfMissing('catalog_items', 'aliases', 'VARCHAR(255) NULL');
 }
 
-/** Catalogul inițial, doar dacă e gol (modificările biroului nu se suprascriu). */
+/**
+ * Catalogul: se adaugă obiectele care lipsesc (după nume). Cele existente își păstrează volumul și camera;
+ * primesc doar denumirile alternative pentru căutare, dacă nu au.
+ */
 async function seedCatalog() {
-    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM catalog_items');
-    if (n > 0) return;
-    const { CATALOG_SEED } = await import('./inventory.js');
-    await pool.query('INSERT INTO catalog_items (name, room, cf, size) VALUES ?', [CATALOG_SEED]);
+    const { CATALOG } = await import('./catalog.js');
+    await pool.query(
+        `INSERT INTO catalog_items (name, room, cf, size, aliases) VALUES ?
+         ON DUPLICATE KEY UPDATE aliases = COALESCE(aliases, VALUES(aliases))`,
+        [CATALOG]
+    );
 }
 
 async function seedAdmin() {

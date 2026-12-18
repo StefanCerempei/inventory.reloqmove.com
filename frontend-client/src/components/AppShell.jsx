@@ -12,7 +12,6 @@ const ICONS = {
     storage: 'M3 9l9-5 9 5v11H3V9zm5 11v-7h8v7',
     reports: 'M5 20V10m7 10V4m7 16v-7',
     team: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6zm7 8v-1a3 3 0 00-2-2.8M17 5.2a3 3 0 010 5.6',
-    catalog: 'M4 5h16M4 12h16M4 19h10',
     settings:
         'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 00-2-1.2L14.5 3h-5l-.4 2.6a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 000 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 002 1.2l.4 2.6h5l.4-2.6a7 7 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
     profile: 'M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0'
@@ -46,7 +45,6 @@ const AppShell = ({ children }) => {
               { to: '/office/storage', label: 'Storage', icon: 'storage' },
               { to: '/office/reports', label: 'Reports', icon: 'reports' },
               { to: '/office/team', label: 'Team', icon: 'team' },
-              { to: '/office/catalog', label: 'Catalog', icon: 'catalog' },
               ...(user.role === 'admin' || user.role === 'developer' ? [{ to: '/office/settings', label: 'Settings', icon: 'settings' }] : [])
           ]
         : [

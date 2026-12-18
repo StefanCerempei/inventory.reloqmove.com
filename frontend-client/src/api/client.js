@@ -82,9 +82,6 @@ export const api = {
 
     settings: () => request('/settings'),
     saveSettings: (data) => request('/settings', { method: 'PUT', body: data }),
-    catalog: () => request('/catalog'),
-    addCatalogItem: (data) => request('/catalog', { method: 'POST', body: data }),
-    updateCatalogItem: (id, data) => request(`/catalog/${id}`, { method: 'PUT', body: data }),
     reportSummary: (year) => request(`/reports/summary?year=${year}`),
 
     publicJob: (token) => request(`/public/${token}`),

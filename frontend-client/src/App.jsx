@@ -15,7 +15,6 @@ import TeamPage from './pages/TeamPage';
 import ProfilePage from './pages/ProfilePage';
 import CustomerPage from './pages/CustomerPage';
 import ReportsPage from './pages/ReportsPage';
-import CatalogPage from './pages/CatalogPage';
 import SettingsPage from './pages/SettingsPage';
 import './App.css';
 
@@ -59,7 +58,6 @@ const App = () => (
                 <Route path="/office/team" element={<Protected roles={OFFICE}><TeamPage /></Protected>} />
                 <Route path="/office/storage" element={<Protected roles={OFFICE}><StoragePage /></Protected>} />
                 <Route path="/office/reports" element={<Protected roles={OFFICE}><ReportsPage /></Protected>} />
-                <Route path="/office/catalog" element={<Protected roles={OFFICE}><CatalogPage /></Protected>} />
                 <Route path="/office/settings" element={<Protected roles={ADMIN}><SettingsPage /></Protected>} />
 
                 <Route path="*" element={<Home />} />

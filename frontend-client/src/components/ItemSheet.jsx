@@ -3,6 +3,7 @@ import { WRAPS } from '../lib/jobs';
 import { photoUrl } from '../api/client';
 import { compressImage } from '../utils/photos';
 import { ScanSticker } from './QrScanner';
+import { indexCatalog, searchCatalog, highlight } from '../utils/catalogSearch';
 
 const MAX_PHOTOS = 3;
 
@@ -68,15 +69,14 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
 
     const set = (key, value) => setF((x) => ({ ...x, [key]: value }));
 
-    const matches = useMemo(() => {
-        const q = f.name.trim().toLowerCase();
-        if (!q) return [];
-        const words = q.split(/\s+/);
-        return meta.catalog.filter((c) => words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 8);
-    }, [f.name, meta.catalog]);
+    const catalogIndex = useMemo(() => indexCatalog(meta.catalog), [meta.catalog]);
+    const matches = useMemo(() => (f.catalogId ? [] : searchCatalog(catalogIndex, f.name, 8)), [catalogIndex, f.name, f.catalogId]);
+    const [active, setActive] = useState(0);
+    useEffect(() => setActive(0), [f.name]);
 
     const pick = (c) => {
-        setF((x) => ({ ...x, name: c.name, catalogId: c.id, cf: String(c.cf), size: c.size || x.size }));
+        // Obiectele „Used before” nu au id în catalog: păstrăm numele și volumul folosite atunci.
+        setF((x) => ({ ...x, name: c.name, catalogId: c.custom ? null : c.id, cf: String(c.cf), size: c.size || x.size }));
         setShowList(false);
     };
 
@@ -194,15 +194,45 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
                                 }}
                                 onFocus={() => setShowList(true)}
                                 onBlur={() => setTimeout(() => setShowList(false), 150)}
+                                onKeyDown={(e) => {
+                                    if (!showList || !matches.length) return;
+                                    if (e.key === 'ArrowDown') {
+                                        e.preventDefault();
+                                        setActive((i) => (i + 1) % matches.length);
+                                    } else if (e.key === 'ArrowUp') {
+                                        e.preventDefault();
+                                        setActive((i) => (i - 1 + matches.length) % matches.length);
+                                    } else if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        pick(matches[active].item);
+                                    } else if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setShowList(false);
+                                    }
+                                }}
+                                role="combobox"
+                                aria-expanded={showList && matches.length > 0}
+                                aria-controls="item-suggest"
+                                aria-autocomplete="list"
                             />
                             {showList && matches.length > 0 && (
-                                <ul className="suggest" role="listbox">
-                                    {matches.map((c) => (
-                                        <li key={c.id}>
-                                            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                                                <span>{c.name}</span>
+                                <ul className="suggest" role="listbox" id="item-suggest">
+                                    {matches.map(({ item: c, viaAlias }, i) => (
+                                        <li key={c.id} role="option" aria-selected={i === active}>
+                                            <button
+                                                type="button"
+                                                className={i === active ? 'active' : ''}
+                                                onMouseDown={(e) => e.preventDefault()}
+                                                onMouseEnter={() => setActive(i)}
+                                                onClick={() => pick(c)}
+                                            >
+                                                <span className="suggest-name">
+                                                    {highlight(c.name, f.name).map((p, k) => (p.hit ? <mark key={k}>{p.text}</mark> : <React.Fragment key={k}>{p.text}</React.Fragment>))}
+                                                </span>
                                                 <small>
-                                                    {c.room} · {c.cf} CF
+                                                    {c.custom ? 'Used before' : c.room}
+                                                    {c.size ? ` · ${c.size}` : ''} · {c.cf} CF
+                                                    {viaAlias && c.aliases ? ` · also: ${c.aliases.split(',').slice(0, 2).map((x) => x.trim()).join(', ')}` : ''}
                                                 </small>
                                             </button>
                                         </li>

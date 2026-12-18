@@ -221,7 +221,17 @@ export function firstIssue(parsed, labels = {}) {
 // ---------- Liste fixe ----------
 
 router.get('/meta', async (_req, res) => {
-    const [catalog] = await pool.query('SELECT id, name, room, cf, size FROM catalog_items WHERE active = 1 ORDER BY room, name');
+    const [catalog] = await pool.query('SELECT id, name, room, cf, size, aliases FROM catalog_items WHERE active = 1 ORDER BY room, name');
+    // Obiectele scrise de mână la joburile anterioare (care nu sunt în catalog) apar și ele în sugestii.
+    const [custom] = await pool.query(
+        `SELECT MIN(i.name) AS name, ROUND(AVG(i.cf) * 2) / 2 AS cf, MAX(i.size) AS size, COUNT(*) AS uses
+           FROM job_items i
+          WHERE i.catalog_id IS NULL AND i.voided = 0 AND i.cf > 0
+            AND NOT EXISTS (SELECT 1 FROM catalog_items c WHERE c.name = i.name)
+          GROUP BY LOWER(TRIM(i.name))
+          ORDER BY uses DESC
+          LIMIT 300`
+    );
     res.json({
         serviceTypes: SERVICE_TYPES,
         moveTypes: MOVE_TYPES,
@@ -230,7 +240,10 @@ router.get('/meta', async (_req, res) => {
         materials: MATERIALS,
         lbsPerCf: LBS_PER_CF,
         pickupAgreement: (await getSettings()).pickupAgreement,
-        catalog: catalog.map((c) => ({ ...c, cf: Number(c.cf) }))
+        catalog: [
+            ...catalog.map((c) => ({ ...c, cf: Number(c.cf), aliases: c.aliases || '' })),
+            ...custom.map((c, i) => ({ id: `custom-${i}`, custom: true, name: c.name, room: 'Used before', cf: Number(c.cf), size: c.size, aliases: '' }))
+        ]
     });
 });
 
