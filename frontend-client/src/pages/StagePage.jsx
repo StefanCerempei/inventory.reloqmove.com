@@ -301,7 +301,7 @@ const StagePage = () => {
             {state.blockedBy && (
                 <div className="notice">
                     Finish <strong>{state.blockedBy}</strong> first.{' '}
-                    {state.blockedBy === 'Pickup / Loading' && <Link to={`/jobs/${job.id}`}>Open the inventory</Link>}
+                    {state.blockedBy === 'Pickup / Loading' && <Link to={`/jobs/${job.id}`} className="btn ghost small">Open the inventory</Link>}
                 </div>
             )}
             {done && (

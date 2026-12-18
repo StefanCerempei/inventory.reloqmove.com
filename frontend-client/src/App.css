@@ -72,7 +72,8 @@ button, input, select, textarea { font: inherit; }
 .auth-card { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 400px; padding: 28px 24px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
 .auth-brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .auth-product { padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.auth-link { align-self: center; color: var(--text-2); font-size: 14px; }
+.auth-link { display: inline-flex; align-self: center; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.auth-link:hover { border-color: var(--text-2); }
 .auth-hint { margin: 0; color: var(--muted); font-size: 13.5px; text-align: center; }
 
 /* Antet */

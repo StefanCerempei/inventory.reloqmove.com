@@ -52,8 +52,10 @@ a.photo-thumb { display: block; }
 /* Etapele pe pagina jobului */
 .stage-link { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-decoration: none; color: inherit; }
 .stage-link > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
-.stage-link .go { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
-.stage-link.locked .go { color: var(--muted); }
+.stage-link .go { flex: none; margin-left: auto; padding: 6px 12px; border: 1px solid var(--accent-strong); border-radius: 10px; background: var(--accent-strong); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.stage-link:hover .go { background: var(--accent-hover); }
+.stage-link.done-link .go { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
+.stage-link.locked .go { border-color: var(--line); background: none; color: var(--muted); }
 
 /* Depozit */
 .storage-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }

@@ -7,8 +7,8 @@
 .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .dash-head h2 { margin: 0; font-size: 18px; }
 .dash-count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12.5px; font-weight: 700; text-align: center; }
-.dash-more { color: var(--text-2); font-size: 13.5px; font-weight: 600; text-decoration: none; }
-.dash-more:hover { color: var(--text); }
+.dash-more { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.dash-more:hover { border-color: var(--text-2); }
 .dash-empty { margin: 0 0 8px; padding: 14px 0 10px; color: var(--muted); font-size: 14px; }
 
 .dash-list { margin: 0; padding: 0; list-style: none; }

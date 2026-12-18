@@ -294,9 +294,9 @@ const JobPage = () => {
                                         {s.kind === 'pickup' ? (
                                             body
                                         ) : (
-                                            <Link to={`/jobs/${job.id}/stages/${s.kind}`} className={`stage-link ${available ? '' : 'locked'}`}>
+                                            <Link to={`/jobs/${job.id}/stages/${s.kind}`} className={`stage-link ${available ? (s.status === 'done' ? 'done-link' : '') : 'locked'}`}>
                                                 {body}
-                                                <span className="go">{s.status === 'done' ? 'View' : available ? 'Open →' : 'Later'}</span>
+                                                <span className="go">{s.status === 'done' ? 'View' : available ? 'Open' : 'Later'}</span>
                                             </Link>
                                         )}
                                     </li>

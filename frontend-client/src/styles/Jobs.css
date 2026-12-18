@@ -1,12 +1,14 @@
 /* Joburi și inventar */
-.back-link { display: inline-block; margin-bottom: 10px; color: var(--muted); font-size: 14px; text-decoration: none; }
-.back-link:hover { color: var(--text); }
+.back-link { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-bottom: 14px; padding: 8px 16px 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.back-link:hover { border-color: var(--text-2); background: var(--surface-2); }
+.back-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 560px) { .grid-2 { grid-template-columns: 1fr; } }
 .field textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 16px; resize: vertical; }
 .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.link-btn { padding: 0; border: none; background: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.link-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.link-btn:hover { border-color: var(--text-2); }
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .break { overflow-wrap: anywhere; }

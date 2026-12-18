@@ -227,7 +227,7 @@ const JobFormPage = () => {
                         <h2>Crew</h2>
                         {drivers.length === 0 ? (
                             <p className="muted small">
-                                No drivers yet. Add them in <Link to="/office/team">Team</Link>.
+                                No drivers yet. <Link to="/office/team" className="btn ghost small">Add drivers in Team</Link>
                             </p>
                         ) : (
                             <ul className="crew-pick">
