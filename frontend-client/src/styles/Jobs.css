@@ -216,3 +216,11 @@ html, body { overflow-x: hidden; }
 .vehicle-text small { color: var(--text-2); font-size: 13px; }
 .vehicle-radio { flex: none; width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: 50%; }
 .vehicle-options button.on .vehicle-radio { border: 6px solid var(--accent); background: #fff; }
+
+/* Add item: materialele obiectului (pături / cutii / crating), adunate în Packing materials */
+.item-materials { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.item-materials-title { color: var(--text-2); font-size: 13px; font-weight: 700; }
+.item-materials .muted.small { margin: 0; }
+.item-material-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stepper.small button { width: 38px; height: 36px; font-size: 18px; }
+.stepper.small input { width: 48px; height: 36px; }

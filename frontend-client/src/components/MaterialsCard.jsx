@@ -46,7 +46,7 @@ const MaterialsCard = ({ meta, materials, disabled, onSave }) => {
                     {values.blankets || 0} {values.blankets === 1 ? 'blanket' : 'blankets'} · {boxes} {boxes === 1 ? 'box' : 'boxes'}
                 </span>
             </div>
-            <p className="muted small materials-hint">Items wrapped in a blanket (or crated) are added here automatically. Use + / − for anything else.</p>
+            <p className="muted small materials-hint">Blankets, boxes and crating chosen on each item are added here automatically. Use + / − for anything else.</p>
             <ul className="materials">
                 {meta.materials.map((m) => (
                     <li key={m.key} className={m.key === 'crating' ? 'separate' : ''}>

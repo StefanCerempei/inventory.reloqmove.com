@@ -49,6 +49,8 @@ async function addColumns() {
     // Linkul clientului (fără cont) și finalizarea livrării
     await addColumnIfMissing('jobs', 'public_token', 'CHAR(32) NULL');
     await addColumnIfMissing('jobs', 'vehicle_type', 'VARCHAR(30) NULL');
+    // Materialele folosite pentru un obiect (ex. {"box_medium":2}); se adună în materialele jobului
+    await addColumnIfMissing('job_items', 'materials', 'VARCHAR(255) NULL');
     // Primele chei de vehicul → vehiculele din app.reloqmove.com
     await pool.query(
         `UPDATE jobs SET vehicle_type = CASE vehicle_type WHEN 'cargo_van' THEN 'van_team' WHEN 'box_16' THEN 'truck' WHEN 'box_20' THEN 'truck' ELSE 'large_truck' END

@@ -158,6 +158,9 @@ function openDoc(job, title) {
     return { doc, L, W, bottom, ensure, section, finish };
 }
 
+// Materialele unui obiect, pe scurt, în coloana Protection
+const MATERIAL_SHORT = { blankets: 'blanket', box_small: 'small box', box_medium: 'medium box', box_large: 'large box', box_wardrobe: 'wardrobe box', box_picture: 'picture box', box_tv: 'TV box', crating: 'crating' };
+
 /** Construiește PDF-ul de inventar (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
 export async function buildInventoryPdf(job, images = {}, { url, agreement, photos = [] } = {}) {
     const qr = await qrPng(url);
@@ -236,7 +239,7 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement, phot
             size: it.size || '',
             pack: it.packedBy || '',
             cond: it.conditions.join(' '),
-            wrap: WRAP[it.wrap] || '',
+            wrap: [WRAP[it.wrap], ...Object.entries(it.materials || {}).filter(([k]) => !(k === 'blankets' && it.wrap === 'blanket' && it.materials[k] === 1) && !(k === 'crating' && it.wrap === 'crate' && it.materials[k] === 1)).map(([k, n]) => `${n}× ${MATERIAL_SHORT[k] || k}`)].filter(Boolean).join(' · '),
             cf: it.voided ? 'VOID' : num(it.cf),
             notes: it.notes || ''
         };

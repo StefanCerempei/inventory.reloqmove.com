@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS job_items (
     packed_by ENUM('PBO', 'PBC') NULL,
     conditions VARCHAR(255) NULL,
     wrap ENUM('blanket', 'carton', 'crate') NULL,
+    materials VARCHAR(255) NULL,
     cf DECIMAL(7, 2) NOT NULL DEFAULT 0,
     notes VARCHAR(500) NULL,
     voided TINYINT(1) NOT NULL DEFAULT 0,

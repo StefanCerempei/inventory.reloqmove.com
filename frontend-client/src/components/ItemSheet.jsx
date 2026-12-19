@@ -9,6 +9,49 @@ const MAX_PHOTOS = 3;
 
 const SIZES = ['S', 'M', 'L', 'XL'];
 
+// Cutiile pentru „Carton”: tipul ales se adună în Packing materials
+const BOXES = [
+    { key: 'box_small', label: 'Small' },
+    { key: 'box_medium', label: 'Medium' },
+    { key: 'box_large', label: 'Large' },
+    { key: 'box_wardrobe', label: 'Wardrobe' },
+    { key: 'box_picture', label: 'Picture' },
+    { key: 'box_tv', label: 'TV' }
+];
+const BOX_KEYS = BOXES.map((b) => b.key);
+
+/** Cutia potrivită obiectului: TV → TV Box, tablou / oglindă → Picture Box, haine → Wardrobe, altfel după mărime. */
+function suggestBox(name, size) {
+    const n = String(name || '').toLowerCase();
+    if (/\btv\b|television|monitor/.test(n)) return 'box_tv';
+    if (/picture|painting|mirror|artwork|frame|canvas|poster/.test(n)) return 'box_picture';
+    if (/wardrobe|clothes|clothing|hanging|garment|dress|suit/.test(n)) return 'box_wardrobe';
+    if (size === 'S') return 'box_small';
+    if (size === 'L' || size === 'XL') return 'box_large';
+    return 'box_medium';
+}
+
+/** Materialele implicite ale protecției alese. */
+function materialsFor(wrap, name, size) {
+    if (wrap === 'blanket') return { blankets: 1 };
+    if (wrap === 'crate') return { crating: 1 };
+    if (wrap === 'carton') return { [suggestBox(name, size)]: 1 };
+    return {};
+}
+
+/** − n + (cantitatea dintr-un material al obiectului). */
+const Qty = ({ label, value, onChange, min = 1 }) => (
+    <div className="stepper small">
+        <button type="button" aria-label={`Less ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
+            −
+        </button>
+        <input type="number" inputMode="numeric" min={min} aria-label={label} value={value} onChange={(e) => onChange(Math.max(min, Math.min(999, Math.floor(Number(e.target.value) || 0))))} />
+        <button type="button" aria-label={`More ${label}`} disabled={value >= 999} onClick={() => onChange(value + 1)}>
+            +
+        </button>
+    </div>
+);
+
 const blank = (stickerNo) => ({
     stickerNo: String(stickerNo),
     name: '',
@@ -17,6 +60,7 @@ const blank = (stickerNo) => ({
     packedBy: null,
     conditions: [],
     wrap: null,
+    materials: {},
     cf: '',
     notes: ''
 });
@@ -29,6 +73,7 @@ const fromItem = (item, stickerNo) => ({
     packedBy: item.packedBy,
     conditions: [...item.conditions],
     wrap: item.wrap,
+    materials: { ...(item.materials || {}) },
     cf: String(item.cf),
     notes: item.notes
 });
@@ -80,6 +125,12 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
         setShowList(false);
     };
 
+    // Protecția aleasă propune materialele obiectului (se pot schimba mai jos)
+    const chooseWrap = (wrap) => setF((x) => (x.wrap === wrap ? x : { ...x, wrap, materials: materialsFor(wrap, x.name, x.size) }));
+    const setMaterial = (key, n) => setF((x) => ({ ...x, materials: { ...x.materials, [key]: n } }));
+    const boxKey = BOX_KEYS.find((k) => f.materials?.[k] > 0) || null;
+    const pickBox = (key) => setF((x) => ({ ...x, materials: { [key]: (boxKey && x.materials[boxKey]) || 1 } }));
+
     const toggleCode = (code) =>
         setF((x) => ({ ...x, conditions: x.conditions.includes(code) ? x.conditions.filter((c) => c !== code) : [...x.conditions, code] }));
 
@@ -89,7 +140,8 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
         setBusy(true);
         setError('');
         try {
-            await onSave({ ...f, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext, pending.map((p) => p.blob));
+            const materials = f.wrap ? Object.fromEntries(Object.entries(f.materials || {}).filter(([, n]) => n > 0)) : {};
+            await onSave({ ...f, materials, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext, pending.map((p) => p.blob));
             if (addNext) {
                 pending.forEach((p) => URL.revokeObjectURL(p.url));
                 setPending([]);
@@ -300,7 +352,7 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
                             <span>Protection</span>
                             <div className="pills">
                                 {WRAPS.map((w) => (
-                                    <button key={w.key} type="button" aria-pressed={(f.wrap || '') === w.key} className={(f.wrap || '') === w.key ? 'on' : ''} onClick={() => set('wrap', w.key || null)}>
+                                    <button key={w.key} type="button" aria-pressed={(f.wrap || '') === w.key} className={(f.wrap || '') === w.key ? 'on' : ''} onClick={() => chooseWrap(w.key || null)}>
                                         {w.label}
                                     </button>
                                 ))}
@@ -311,6 +363,42 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
                             <input type="number" inputMode="decimal" min="0" step="0.5" value={f.cf} onChange={(e) => set('cf', e.target.value)} placeholder="0" />
                         </label>
                     </div>
+
+                    {f.wrap && (
+                        <div className="item-materials">
+                            <span className="item-materials-title">Packing materials for this item</span>
+                            {f.wrap === 'blanket' && (
+                                <div className="item-material-row">
+                                    <span>Moving Blankets</span>
+                                    <Qty label="Moving Blankets" value={f.materials.blankets || 1} onChange={(n) => setMaterial('blankets', n)} />
+                                </div>
+                            )}
+                            {f.wrap === 'crate' && (
+                                <div className="item-material-row">
+                                    <span>Cardboard Crating</span>
+                                    <Qty label="Cardboard Crating" value={f.materials.crating || 1} onChange={(n) => setMaterial('crating', n)} />
+                                </div>
+                            )}
+                            {f.wrap === 'carton' && (
+                                <>
+                                    <div className="pills box-pills" role="radiogroup" aria-label="Box type">
+                                        {BOXES.map((b) => (
+                                            <button key={b.key} type="button" role="radio" aria-checked={boxKey === b.key} className={boxKey === b.key ? 'on' : ''} onClick={() => pickBox(b.key)}>
+                                                {b.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {boxKey && (
+                                        <div className="item-material-row">
+                                            <span>{BOXES.find((b) => b.key === boxKey).label} Box</span>
+                                            <Qty label="Boxes" value={f.materials[boxKey] || 1} onChange={(n) => setMaterial(boxKey, n)} />
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                            <p className="muted small">Added to the job’s Packing materials when you save.</p>
+                        </div>
+                    )}
 
                     <label className="field">
                         <span>Notes</span>

@@ -43,6 +43,16 @@ function parseMaterials(raw) {
     return Object.fromEntries(MATERIAL_KEYS.map((k) => [k, Math.max(0, Math.floor(Number(obj[k]) || 0))]));
 }
 
+/** Materialele unui obiect. Obiectele mai vechi (fără coloana completată): pătura = 1 Moving Blanket, lada = 1 Crating. */
+function itemMaterials(row) {
+    if (row.materials) {
+        const m = parseMaterials(row.materials);
+        return Object.fromEntries(Object.entries(m).filter(([, n]) => n > 0));
+    }
+    return defaultMaterials(row.wrap);
+}
+const defaultMaterials = (wrap) => (wrap === 'blanket' ? { blankets: 1 } : wrap === 'crate' ? { crating: 1 } : {});
+
 function itemDto(row) {
     return {
         id: row.id,
@@ -53,6 +63,7 @@ function itemDto(row) {
         packedBy: row.packed_by,
         conditions: row.conditions ? row.conditions.split(',').filter(Boolean) : [],
         wrap: row.wrap,
+        materials: itemMaterials(row),
         cf: Number(row.cf),
         notes: row.notes || '',
         voided: Boolean(row.voided),
@@ -581,6 +592,7 @@ const itemSchema = z.object({
     packedBy: z.enum(['PBO', 'PBC']).nullable().optional(),
     conditions: z.array(z.string()).max(20).optional().default([]),
     wrap: z.enum(['blanket', 'carton', 'crate']).nullable().optional(),
+    materials: z.record(z.string(), z.coerce.number().int().min(0).max(999)).optional(),
     cf: z.coerce.number().min(0).max(9999).default(0),
     notes: z.string().trim().max(500).optional().default('')
 });
@@ -596,21 +608,24 @@ function itemValues(d) {
     return [d.stickerNo, d.name, d.catalogId || null, d.size || null, d.packedBy || null, conditions.join(',') || null, d.wrap || null, round2(d.cf), d.notes || null];
 }
 
-/** Protecția obiectului care consumă un material: pătura → Moving Blankets, lada → Cardboard Crating. */
-const WRAP_MATERIAL = { blanket: 'blankets', crate: 'crating' };
+/** Materialele trimise pentru obiect (doar cheile cunoscute, > 0); fără ele, cele implicite ale protecției. */
+function cleanItemMaterials(d) {
+    if (!d.materials) return defaultMaterials(d.wrap);
+    return Object.fromEntries(
+        MATERIAL_KEYS.map((k) => [k, Math.min(999, Math.max(0, Math.floor(Number(d.materials[k]) || 0)))]).filter(([, n]) => n > 0)
+    );
+}
 
 /**
- * Materialele se actualizează singure după protecția obiectelor: +1 când un obiect primește pătură / ladă,
- * −1 când o pierde sau e anulat. Numărul rămâne modificabil manual (+ / −) în Packing materials.
+ * Materialele jobului se actualizează singure după obiecte: se adaugă ce folosește obiectul nou / modificat
+ * și se scade ce folosea înainte (sau când e anulat). Numărul rămâne modificabil manual (+ / −) în Packing materials.
  */
-async function adjustMaterials(jobId, oldWrap, newWrap) {
-    const from = WRAP_MATERIAL[oldWrap] || null;
-    const to = WRAP_MATERIAL[newWrap] || null;
-    if (from === to) return;
+async function adjustMaterials(jobId, before = {}, after = {}) {
+    const keys = MATERIAL_KEYS.filter((k) => (before[k] || 0) !== (after[k] || 0));
+    if (!keys.length) return;
     const [[j]] = await pool.query('SELECT materials FROM jobs WHERE id = ?', [jobId]);
     const m = parseMaterials(j?.materials);
-    if (from) m[from] = Math.max(0, m[from] - 1);
-    if (to) m[to] = Math.min(9999, m[to] + 1);
+    for (const k of keys) m[k] = Math.min(9999, Math.max(0, m[k] + (after[k] || 0) - (before[k] || 0)));
     await pool.query('UPDATE jobs SET materials = ? WHERE id = ?', [JSON.stringify(m), jobId]);
 }
 
@@ -629,12 +644,13 @@ router.post('/:id/items', async (req, res) => {
     const d = parsed.data;
     const taken = await stickerTaken(row.id, d.stickerNo);
     if (taken) return res.status(409).json({ error: `Sticker #${d.stickerNo} is already used for “${taken.name}”.` });
+    const used = cleanItemMaterials(d);
     const [result] = await pool.query(
-        `INSERT INTO job_items (job_id, sticker_no, name, catalog_id, size, packed_by, conditions, wrap, cf, notes, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, ...itemValues(d), req.user.id]
+        `INSERT INTO job_items (job_id, sticker_no, name, catalog_id, size, packed_by, conditions, wrap, cf, notes, created_by, materials)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, ...itemValues(d), req.user.id, JSON.stringify(used)]
     );
-    await adjustMaterials(row.id, null, d.wrap);
+    await adjustMaterials(row.id, {}, used);
     await startPickup(row.id);
     await audit(req.user.id, 'item_added', 'job', row.id, { itemId: result.insertId, sticker: d.stickerNo, name: d.name });
     res.status(201).json({ job: await fullJob(await freshRow(row.id)) });
@@ -656,12 +672,13 @@ router.put('/:id/items/:itemId', async (req, res) => {
     const d = parsed.data;
     const taken = await stickerTaken(row.id, d.stickerNo, item.id);
     if (taken) return res.status(409).json({ error: `Sticker #${d.stickerNo} is already used for “${taken.name}”.` });
+    const used = cleanItemMaterials(d);
     await pool.query(
-        `UPDATE job_items SET sticker_no = ?, name = ?, catalog_id = ?, size = ?, packed_by = ?, conditions = ?, wrap = ?, cf = ?, notes = ?
+        `UPDATE job_items SET sticker_no = ?, name = ?, catalog_id = ?, size = ?, packed_by = ?, conditions = ?, wrap = ?, cf = ?, notes = ?, materials = ?
           WHERE id = ?`,
-        [...itemValues(d), item.id]
+        [...itemValues(d), JSON.stringify(used), item.id]
     );
-    if (!item.voided) await adjustMaterials(row.id, item.wrap, d.wrap);
+    if (!item.voided) await adjustMaterials(row.id, itemMaterials(item), used);
     await audit(req.user.id, 'item_updated', 'job', row.id, { itemId: item.id, sticker: d.stickerNo });
     res.json({ job: await fullJob(await freshRow(row.id)) });
 });
@@ -674,7 +691,10 @@ router.post('/:id/items/:itemId/void', async (req, res) => {
     if (!item) return;
     const voided = Boolean(req.body?.voided);
     await pool.query('UPDATE job_items SET voided = ? WHERE id = ?', [voided ? 1 : 0, item.id]);
-    if (voided !== Boolean(item.voided)) await adjustMaterials(row.id, voided ? item.wrap : null, voided ? null : item.wrap);
+    if (voided !== Boolean(item.voided)) {
+        const used = itemMaterials(item);
+        await adjustMaterials(row.id, voided ? used : {}, voided ? {} : used);
+    }
     await audit(req.user.id, voided ? 'item_voided' : 'item_restored', 'job', row.id, { itemId: item.id, sticker: item.sticker_no });
     res.json({ job: await fullJob(await freshRow(row.id)) });
 });
