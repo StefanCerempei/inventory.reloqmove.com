@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     sticker_start INT UNSIGNED NOT NULL DEFAULT 1,
     materials TEXT NULL,
     office_notes TEXT NULL,
+    vehicle_type VARCHAR(30) NULL,
     warehouse_name VARCHAR(120) NULL,
     warehouse_address VARCHAR(255) NULL,
     warehouse_unit VARCHAR(40) NULL,

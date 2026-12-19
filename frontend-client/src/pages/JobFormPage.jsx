@@ -18,6 +18,7 @@ const EMPTY = {
     serviceType: '',
     moveType: '',
     storageInTransit: null,
+    vehicleType: '',
     warehouseName: '',
     warehouseAddress: '',
     warehouseUnit: '',
@@ -207,6 +208,13 @@ const JobFormPage = () => {
                     </label>
                     <Choice label="Service Type" options={meta.serviceTypes} value={form.serviceType} onChange={set('serviceType')} />
                     <Choice label="Move Type" options={meta.moveTypes} value={form.moveType} onChange={set('moveType')} />
+                    <Choice
+                        label="Vehicle type"
+                        options={meta.vehicleTypes || []}
+                        value={form.vehicleType}
+                        onChange={(v) => setForm((f) => ({ ...f, vehicleType: f.vehicleType === v ? '' : v }))}
+                        hint={form.vehicleType ? 'Tap again to clear.' : 'Optional. The truck or van used for this move.'}
+                    />
                     {stagesStarted ? (
                         <p className="muted small">Storage in Transit: {form.storageInTransit ? 'Yes' : 'No'} (locked, a verification stage has started).</p>
                     ) : (

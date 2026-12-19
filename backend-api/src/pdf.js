@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import { CONDITION_CODES, MATERIALS, MOVE_TYPES, SERVICE_TYPES, SIGNATURE_LABELS, PICKUP_AGREEMENT, LBS_PER_CF } from './inventory.js';
+import { CONDITION_CODES, MATERIALS, MOVE_TYPES, VEHICLE_TYPES, SERVICE_TYPES, SIGNATURE_LABELS, PICKUP_AGREEMENT, LBS_PER_CF } from './inventory.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LOGO = path.join(here, '../assets/logo-color.png');
@@ -176,6 +176,7 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement, phot
         ['Move date', fmtDay(job.moveDate)],
         ['Service', labelOf(SERVICE_TYPES, job.serviceType)],
         ['Move type', labelOf(MOVE_TYPES, job.moveType)],
+        ...(job.vehicleType ? [['Vehicle', labelOf(VEHICLE_TYPES, job.vehicleType)]] : []),
         ['Storage in Transit', job.storageInTransit ? 'Yes' : 'No'],
         ...(job.storageInTransit && (job.warehouseName || job.warehouseAddress || job.warehouseUnit)
             ? [['Warehouse', [job.warehouseName, job.warehouseUnit && `Unit #${job.warehouseUnit}`, job.warehouseAddress].filter(Boolean).join(' · ')]]

@@ -10,6 +10,15 @@ export const SERVICE_TYPES = [
     { key: 'high_value', label: 'High Value Moving' }
 ];
 
+/** Vehiculul folosit la mutare (opțional pe job). */
+export const VEHICLE_TYPES = [
+    { key: 'cargo_van', label: 'Cargo Van' },
+    { key: 'box_16', label: '16 ft Box Truck' },
+    { key: 'box_20', label: '20 ft Box Truck' },
+    { key: 'box_26', label: '26 ft Box Truck' },
+    { key: 'trailer_53', label: '53 ft Tractor-Trailer' }
+];
+
 export const MOVE_TYPES = [
     { key: 'local', label: 'Local' },
     { key: 'interstate', label: 'Out-of-State' }

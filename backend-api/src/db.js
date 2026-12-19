@@ -48,6 +48,7 @@ async function addColumns() {
     }
     // Linkul clientului (fără cont) și finalizarea livrării
     await addColumnIfMissing('jobs', 'public_token', 'CHAR(32) NULL');
+    await addColumnIfMissing('jobs', 'vehicle_type', 'VARCHAR(30) NULL');
     // Detaliile depozitului (Storage in Transit): numele, adresa, unitatea
     await addColumnIfMissing('jobs', 'warehouse_name', 'VARCHAR(120) NULL');
     await addColumnIfMissing('jobs', 'warehouse_address', 'VARCHAR(255) NULL');

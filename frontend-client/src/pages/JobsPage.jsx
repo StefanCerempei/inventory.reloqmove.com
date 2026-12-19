@@ -93,6 +93,7 @@ const JobsPage = () => {
                                 <div className="job-tags">
                                     <span className="tag">{labelOf(meta?.serviceTypes, j.serviceType)}</span>
                                     <span className="tag">{labelOf(meta?.moveTypes, j.moveType)}</span>
+                                    {j.vehicleType && <span className="tag">{labelOf(meta?.vehicleTypes, j.vehicleType)}</span>}
                                     {j.storageInTransit && <span className="tag storage">Storage</span>}
                                     {j.status !== 'open' && <span className={`tag status-${j.status}`}>{j.status === 'completed' ? 'Completed' : 'Archived'}</span>}
                                 </div>

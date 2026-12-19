@@ -8,6 +8,7 @@ import { requireAuth, normalizePhone, validPhone, formatPhone, audit } from '../
 import {
     LBS_PER_CF,
     SERVICE_TYPES,
+    VEHICLE_TYPES,
     MOVE_TYPES,
     STAGES,
     stagesFor,
@@ -75,6 +76,7 @@ function jobDto(row, extra = {}) {
         serviceType: row.service_type,
         moveType: row.move_type,
         storageInTransit: Boolean(row.storage_in_transit),
+        vehicleType: row.vehicle_type || '',
         warehouseName: row.warehouse_name || '',
         warehouseAddress: row.warehouse_address || '',
         warehouseUnit: row.warehouse_unit || '',
@@ -238,6 +240,7 @@ router.get('/meta', async (_req, res) => {
     res.json({
         serviceTypes: SERVICE_TYPES,
         moveTypes: MOVE_TYPES,
+        vehicleTypes: VEHICLE_TYPES,
         stages: STAGES,
         conditionCodes: CONDITION_CODES,
         materials: MATERIALS,
@@ -354,6 +357,7 @@ const jobSchema = z.object({
     serviceType: z.enum(SERVICE_TYPES.map((s) => s.key)),
     moveType: z.enum(MOVE_TYPES.map((m) => m.key)),
     storageInTransit: z.boolean(),
+    vehicleType: z.enum(['', ...VEHICLE_TYPES.map((v) => v.key)]).default(''),
     warehouseName: optionalText(120),
     warehouseAddress: optionalText(255),
     warehouseUnit: optionalText(40),
@@ -441,7 +445,8 @@ const jobValues = (d, phones) => [
     // Fără Storage in Transit nu păstrăm detalii de depozit
     (d.storageInTransit && d.warehouseName) || null,
     (d.storageInTransit && d.warehouseAddress) || null,
-    (d.storageInTransit && d.warehouseUnit) || null
+    (d.storageInTransit && d.warehouseUnit) || null,
+    d.vehicleType || null
 ];
 
 router.post('/', async (req, res) => {
@@ -462,8 +467,8 @@ router.post('/', async (req, res) => {
         const [result] = await conn.query(
             `INSERT INTO jobs (request_no, lot_no, customer_name, customer_phone, customer_phone2, customer_email, pickup_address,
                                delivery_address, move_date, service_type, move_type, storage_in_transit, sticker_color, sticker_start,
-                               sticker_type, office_notes, warehouse_name, warehouse_address, warehouse_unit, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               sticker_type, office_notes, warehouse_name, warehouse_address, warehouse_unit, vehicle_type, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [...jobValues(d, phones), req.user.id]
         );
         const jobId = result.insertId;
@@ -512,7 +517,7 @@ router.put('/:id', async (req, res) => {
             `UPDATE jobs SET request_no = ?, lot_no = ?, customer_name = ?, customer_phone = ?, customer_phone2 = ?, customer_email = ?,
                     pickup_address = ?, delivery_address = ?, move_date = ?, service_type = ?, move_type = ?, storage_in_transit = ?,
                     sticker_color = ?, sticker_start = ?, sticker_type = ?, office_notes = ?,
-                    warehouse_name = ?, warehouse_address = ?, warehouse_unit = ?
+                    warehouse_name = ?, warehouse_address = ?, warehouse_unit = ?, vehicle_type = ?
               WHERE id = ?`,
             [...jobValues(d, phones), row.id]
         );
