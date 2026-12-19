@@ -49,6 +49,11 @@ async function addColumns() {
     // Linkul clientului (fără cont) și finalizarea livrării
     await addColumnIfMissing('jobs', 'public_token', 'CHAR(32) NULL');
     await addColumnIfMissing('jobs', 'vehicle_type', 'VARCHAR(30) NULL');
+    // Primele chei de vehicul → vehiculele din app.reloqmove.com
+    await pool.query(
+        `UPDATE jobs SET vehicle_type = CASE vehicle_type WHEN 'cargo_van' THEN 'van_team' WHEN 'box_16' THEN 'truck' WHEN 'box_20' THEN 'truck' ELSE 'large_truck' END
+          WHERE vehicle_type IN ('cargo_van', 'box_16', 'box_20', 'box_26', 'trailer_53')`
+    );
     // Detaliile depozitului (Storage in Transit): numele, adresa, unitatea
     await addColumnIfMissing('jobs', 'warehouse_name', 'VARCHAR(120) NULL');
     await addColumnIfMissing('jobs', 'warehouse_address', 'VARCHAR(255) NULL');

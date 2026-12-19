@@ -11,12 +11,13 @@ export const SERVICE_TYPES = [
 ];
 
 /** Vehiculul folosit la mutare (opțional pe job). */
+/** Aceleași vehicule ca la app.reloqmove.com. */
 export const VEHICLE_TYPES = [
-    { key: 'cargo_van', label: 'Cargo Van' },
-    { key: 'box_16', label: '16 ft Box Truck' },
-    { key: 'box_20', label: '20 ft Box Truck' },
-    { key: 'box_26', label: '26 ft Box Truck' },
-    { key: 'trailer_53', label: '53 ft Tractor-Trailer' }
+    { key: 'courier', label: 'Courier', crew: '1 mover + standard vehicle' },
+    { key: 'van_solo', label: 'Van – Solo', crew: '1 mover + cargo van' },
+    { key: 'van_team', label: 'Van – Team', crew: '2 movers + cargo van' },
+    { key: 'truck', label: 'Moving Truck', crew: '2 movers + 12–20 ft box truck' },
+    { key: 'large_truck', label: 'Large Moving Truck', crew: '3 movers + 26 ft truck' }
 ];
 
 export const MOVE_TYPES = [
