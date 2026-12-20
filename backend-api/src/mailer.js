@@ -9,6 +9,29 @@ const transporter = mailEnabled
     ? nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } })
     : null;
 
+// La pornire: spunem clar în loguri (Hostinger → Node.js → Logs) dacă emailul merge și, dacă nu, de ce
+if (!mailEnabled) {
+    const missing = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].filter((k) => !process.env[k]?.trim());
+    console.warn(`[inventory] Email dezactivat: lipsesc ${missing.join(', ')} (hPanel → Node.js → Environment variables).`);
+} else {
+    transporter
+        .verify()
+        .then(() => console.log(`[inventory] Email pregătit: ${user} prin ${host}:${port}.`))
+        .catch((err) => console.error(`[inventory] Emailul NU merge (${err.code || ''} ${err.message}). ${mailHint(err)}`));
+}
+
+/** Explicația pentru cele mai dese erori SMTP. */
+function mailHint(err) {
+    if (err.code === 'EAUTH' || err.responseCode === 535) {
+        return /gmail/i.test(host)
+            ? 'Gmail refuză parola: pune în SMTP_PASS un App Password (Google Account → Security → 2-Step Verification → App passwords), nu parola obișnuită.'
+            : 'Utilizatorul sau parola căsuței de email sunt greșite (SMTP_USER / SMTP_PASS).';
+    }
+    if (['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNREFUSED'].includes(err.code)) return 'Serverul SMTP nu răspunde: verifică SMTP_HOST și SMTP_PORT (465 cu SSL sau 587).';
+    if (err.code === 'EENVELOPE' || err.responseCode === 553) return 'Adresa din MAIL_FROM trebuie să fie aceeași căsuță ca SMTP_USER (sau un alias al ei).';
+    return '';
+}
+
 const from = () => config.mailFrom || (user ? `RELOQ Moving Services <${user}>` : undefined);
 
 const esc = (v) =>
@@ -38,7 +61,7 @@ export async function sendMail({ to, subject, html, text, attachments, replyTo }
         await transporter.sendMail({ from: from(), to, subject, html, text, attachments, replyTo });
         return true;
     } catch (err) {
-        console.error(`[inventory] Emailul nu a putut fi trimis (${err.code || err.message})`);
+        console.error(`[inventory] Emailul nu a putut fi trimis (${err.code || ''} ${err.message}). ${mailHint(err)}`);
         return false;
     }
 }

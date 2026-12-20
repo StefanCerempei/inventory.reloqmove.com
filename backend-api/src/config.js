@@ -60,7 +60,7 @@ export const config = {
         host: process.env.SMTP_HOST?.trim() || null,
         port: Number(process.env.SMTP_PORT) || 465,
         user: process.env.SMTP_USER?.trim() || null,
-        pass: process.env.SMTP_PASS || null
+        pass: process.env.SMTP_PASS?.replace(/\s+/g, '') || null // Google afișează App Password cu spații
     },
     mailFrom: process.env.MAIL_FROM?.trim() || null
 };
