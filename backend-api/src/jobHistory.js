@@ -24,8 +24,7 @@ export const TRACKED_FIELDS = {
     office_notes: 'Office notes',
     warehouse_name: 'Warehouse',
     warehouse_address: 'Warehouse address',
-    warehouse_unit: 'Warehouse unit',
-    vehicle_type: 'Vehicle type'
+    warehouse_unit: 'Warehouse unit'
 };
 
 const norm = (v) => (v == null ? '' : String(v).trim());

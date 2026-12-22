@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireOffice } from '../auth.js';
 import { formatPhone } from '../auth.js';
-import { SERVICE_TYPES, MOVE_TYPES, VEHICLE_TYPES, LBS_PER_CF } from '../inventory.js';
+import { SERVICE_TYPES, MOVE_TYPES, LBS_PER_CF } from '../inventory.js';
 
 const router = Router();
 router.use(requireOffice);
@@ -98,14 +98,14 @@ router.get('/jobs.csv', async (req, res) => {
         [from, to]
     );
     const header = [
-        'Request #', 'LOT #', 'Customer', 'Phone', 'Email', 'Move date', 'Service type', 'Move type', 'Vehicle', 'Storage in Transit', 'Status',
+        'Request #', 'LOT #', 'Customer', 'Phone', 'Email', 'Move date', 'Service type', 'Move type', 'Storage in Transit', 'Status',
         'Items', 'CF', 'Est. weight (lbs)', 'Team Lead', 'Crew', 'Pickup signed', 'Completed', 'Damage reports', 'Missing reports', 'Feedback'
     ];
     const lines = rows.map((r) => {
         const cf = Math.round(Number(r.cf) * 10) / 10;
         return [
             r.request_no, r.lot_no, r.customer_name, formatPhone(r.customer_phone), r.customer_email, r.move_day,
-            labelOf(SERVICE_TYPES, r.service_type), labelOf(MOVE_TYPES, r.move_type), r.vehicle_type ? labelOf(VEHICLE_TYPES, r.vehicle_type) : '', r.storage_in_transit ? 'Yes' : 'No', r.status,
+            labelOf(SERVICE_TYPES, r.service_type), labelOf(MOVE_TYPES, r.move_type), r.storage_in_transit ? 'Yes' : 'No', r.status,
             r.items, cf, Math.round(cf * LBS_PER_CF), r.lead_name, r.crew, ymd(r.pickup_signed), ymd(r.completed_at), r.damages, r.missing,
             r.feedback === 'good' ? 'Good' : r.feedback === 'bad' ? 'Not good' : ''
         ]

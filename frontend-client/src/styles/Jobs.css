@@ -205,17 +205,6 @@ html, body { overflow-x: hidden; }
 .warehouse-fields h3 { margin: 0; font-size: 15px; }
 .later-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 
-/* Alegerea vehiculului (pozele din app.reloqmove.com) */
-.vehicle-options { display: flex; flex-direction: column; gap: 8px; }
-.vehicle-options button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.vehicle-options button:hover { border-color: var(--line-strong); }
-.vehicle-options button.on { border-color: var(--accent); background: var(--accent-soft); }
-.vehicle-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.vehicle-text strong { font-size: 15px; }
-.vehicle-text small { color: var(--text-2); font-size: 13px; }
-.vehicle-radio { flex: none; width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: 50%; }
-.vehicle-options button.on .vehicle-radio { border: 6px solid var(--accent); background: #fff; }
-
 /* Add item: materialele obiectului (pături / cutii / crating), adunate în Packing materials */
 .item-materials { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .item-materials-title { color: var(--text-2); font-size: 13px; font-weight: 700; }

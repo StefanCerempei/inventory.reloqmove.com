@@ -4,7 +4,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatPhoneInput, useMeta } from '../lib/jobs';
-import VehiclePicker from '../components/VehiclePicker';
 import '../styles/Jobs.css';
 
 const EMPTY = {
@@ -210,7 +209,6 @@ const JobFormPage = () => {
                     </label>
                     <Choice label="Service Type" options={meta.serviceTypes} value={form.serviceType} onChange={set('serviceType')} />
                     <Choice label="Move Type" options={meta.moveTypes} value={form.moveType} onChange={set('moveType')} />
-                    <VehiclePicker options={meta.vehicleTypes || []} value={form.vehicleType} onChange={set('vehicleType')} />
                     {stagesStarted ? (
                         <p className="muted small">Storage in Transit: {form.storageInTransit ? 'Yes' : 'No'} (locked, a verification stage has started).</p>
                     ) : (
