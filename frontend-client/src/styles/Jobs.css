@@ -223,3 +223,14 @@ html, body { overflow-x: hidden; }
 .item-material-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .stepper.small button { width: 38px; height: 36px; font-size: 18px; }
 .stepper.small input { width: 48px; height: 36px; }
+
+/* Arhivare rapidă din lista de joburi (birou) */
+.job-li { position: relative; }
+.job-li.has-action .job-card-bottom { padding-right: 96px; }
+.job-quick { position: absolute; right: 12px; bottom: 11px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.job-quick:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
+.job-quick.restore { color: var(--text); }
+.job-quick:disabled { opacity: 0.5; cursor: wait; }
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.7); transform: translateX(-50%); animation: toast-in 0.2s ease-out; }
+.toast button { padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent-soft, rgba(222, 47, 39, 0.15)); color: var(--accent, #de2f27); font: inherit; font-weight: 700; cursor: pointer; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }

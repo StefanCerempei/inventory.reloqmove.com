@@ -20,6 +20,34 @@ const JobsPage = () => {
     const [q, setQ] = useState('');
     const [status, setStatus] = useState('active');
     const [error, setError] = useState('');
+    // Arhivare rapidă din listă (doar biroul), cu „Undo” câteva secunde
+    const [toast, setToast] = useState(null); // { job, to }
+    const [busyId, setBusyId] = useState(null);
+    useEffect(() => setToast(null), [status]); // „Undo” doar în lista în care s-a arhivat
+    useEffect(() => {
+        if (!toast) return undefined;
+        const t = setTimeout(() => setToast(null), 6000);
+        return () => clearTimeout(t);
+    }, [toast]);
+    const changeStatus = async (job, to, { undo = false } = {}) => {
+        setBusyId(job.id);
+        setError('');
+        try {
+            await api.setJobStatus(job.id, to);
+            if (undo) {
+                // înapoi în lista curentă, pe locul lui
+                setJobs((list) => (list && !list.some((j) => j.id === job.id) ? [...list, job].sort((a, b) => (b.moveDate || '').localeCompare(a.moveDate || '') || b.id - a.id) : list));
+                setToast(null);
+            } else {
+                setJobs((list) => list?.filter((j) => j.id !== job.id));
+                setToast({ job, to });
+            }
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setBusyId(null);
+        }
+    };
 
     useEffect(() => {
         let alive = true;
@@ -36,6 +64,16 @@ const JobsPage = () => {
 
     return (
         <section className="page">
+            {toast && (
+                <div className="toast" role="status">
+                    <span>
+                        Job #{toast.job.requestNo} {toast.to === 'archived' ? 'archived' : 'restored'}.
+                    </span>
+                    <button type="button" onClick={() => changeStatus(toast.job, toast.job.status === 'archived' ? 'archived' : 'open', { undo: true })}>
+                        Undo
+                    </button>
+                </div>
+            )}
             <div className="page-head">
                 <div>
                     <h1>{office ? 'Jobs' : 'My Jobs'}</h1>
@@ -75,7 +113,7 @@ const JobsPage = () => {
             ) : (
                 <ul className="job-list">
                     {jobs.map((j) => (
-                        <li key={j.id}>
+                        <li key={j.id} className={office ? 'job-li has-action' : 'job-li'}>
                             <Link to={`/jobs/${j.id}`} className={`job-card ${j.status}`}>
                                 <div className="job-card-top">
                                     <span className="job-no">
@@ -109,6 +147,27 @@ const JobsPage = () => {
                                     {office && j.team.length > 0 && <span className="job-team">{j.team.find((t) => t.lead)?.fullName || j.team[0].fullName}</span>}
                                 </div>
                             </Link>
+                            {office && (
+                                <button
+                                    type="button"
+                                    className={`job-quick ${j.status === 'archived' ? 'restore' : ''}`}
+                                    disabled={busyId === j.id}
+                                    onClick={() => changeStatus(j, j.status === 'archived' ? 'open' : 'archived')}
+                                    aria-label={`${j.status === 'archived' ? 'Restore' : 'Archive'} job #${j.requestNo}`}
+                                >
+                                    {j.status === 'archived' ? (
+                                        'Restore'
+                                    ) : (
+                                        <>
+                                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <rect x="3" y="4" width="18" height="5" rx="1" />
+                                                <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
+                                            </svg>
+                                            Archive
+                                        </>
+                                    )}
+                                </button>
+                            )}
                         </li>
                     ))}
                 </ul>

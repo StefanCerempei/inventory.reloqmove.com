@@ -305,7 +305,8 @@ router.get('/', async (req, res) => {
         where.push('j.id IN (SELECT job_id FROM job_drivers WHERE user_id = ?)');
         params.push(req.user.id);
     }
-    if (status === 'active') where.push("j.status <> 'archived'");
+    // Active = joburile în lucru: cele terminate stau la Completed, cele arhivate la Archived
+    if (status === 'active') where.push("j.status = 'open'");
     else if (status !== 'all') {
         where.push('j.status = ?');
         params.push(status);
@@ -576,7 +577,9 @@ router.post('/:id/status', async (req, res) => {
     if (!row) return;
     const status = req.body?.status;
     if (!['open', 'archived'].includes(status)) return res.status(400).json({ error: 'Unknown status.' });
-    await pool.query('UPDATE jobs SET status = ? WHERE id = ?', [status, row.id]);
+    // Redeschiderea unui job arhivat: revine la Completed dacă livrarea fusese încheiată, altfel la Active
+    if (status === 'archived') await pool.query("UPDATE jobs SET status = 'archived' WHERE id = ?", [row.id]);
+    else await pool.query("UPDATE jobs SET status = IF(completed_at IS NULL, 'open', 'completed') WHERE id = ?", [row.id]);
     await audit(req.user.id, status === 'archived' ? 'job_archived' : 'job_reopened', 'job', row.id);
     const [[fresh]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [row.id]);
     res.json({ job: await fullJob(fresh) });
