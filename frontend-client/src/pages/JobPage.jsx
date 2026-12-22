@@ -83,9 +83,13 @@ const JobPage = () => {
     const deletePhoto = async (photoId) => setJob((await api.deletePhoto(job.id, photoId)).job);
     const voidItem = async (item) => {
         if (!item.voided && !window.confirm(`Void sticker #${item.stickerNo} (${item.name})? It stays on the list, crossed out.`)) return;
-        const res = await api.voidItem(job.id, item.id, !item.voided);
-        setJob(res.job);
-        setSheet(null);
+        try {
+            const res = await api.voidItem(job.id, item.id, !item.voided);
+            setJob(res.job);
+            setSheet(null);
+        } catch (e) {
+            setError(e.message);
+        }
     };
     const setStatus = async (status) => {
         if (status === 'archived' && !window.confirm('Archive this job? It will be read-only until reopened.')) return;
@@ -230,7 +234,7 @@ const JobPage = () => {
                         ) : (
                             <ul className="item-list">
                                 {items.map((i) => (
-                                    <li key={i.id}>
+                                    <li key={i.id} className="item-li">
                                         <button type="button" className={`item-row ${i.voided ? 'voided' : ''}`} onClick={() => setSheet({ type: 'edit', item: i })}>
                                             <span className="sticker">{i.stickerNo}</span>
                                             <span className="item-text">
@@ -250,6 +254,16 @@ const JobPage = () => {
                                             )}
                                             <span className="item-cf">{i.voided ? 'Void' : `${fmtCf(i.cf)} CF`}</span>
                                         </button>
+                                        {!readOnly && (
+                                            <button
+                                                type="button"
+                                                className={`item-void ${i.voided ? 'restore' : ''}`}
+                                                onClick={() => voidItem(i)}
+                                                aria-label={`${i.voided ? 'Restore' : 'Void'} sticker #${i.stickerNo} ${i.name}`}
+                                            >
+                                                {i.voided ? 'Restore' : 'Void'}
+                                            </button>
+                                        )}
                                     </li>
                                 ))}
                                 {items.length === 0 && <li className="muted small">No match.</li>}

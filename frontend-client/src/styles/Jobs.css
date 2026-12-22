@@ -245,3 +245,11 @@ html, body { overflow-x: hidden; }
 .history li:first-child::before { border-color: var(--accent, #de2f27); }
 .history-text { font-size: 14px; color: var(--text); }
 .history-meta { font-size: 12.5px; color: var(--muted); }
+
+/* Void / Restore rapid pe fiecare obiect din inventar */
+.item-li { display: flex; align-items: center; gap: 8px; }
+.item-li .item-row { flex: 1; min-width: 0; }
+.item-void { flex: none; min-width: 72px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.item-void:hover { border-color: var(--danger); color: var(--danger); }
+.item-void.restore { color: var(--text); }
+.item-void.restore:hover { border-color: var(--text); color: var(--text); }
