@@ -26,6 +26,8 @@ import { ensureToken, customerUrl, esc } from '../alerts.js';
 import { inventoryPdfFor, stagePdfFor } from '../documents.js';
 import { layout, sendMail, mailEnabled } from '../mailer.js';
 import { changedFields, jobHistory, notifyAssignedDrivers } from '../jobHistory.js';
+import { searchAddresses } from '../geocode.js';
+import { rateLimit } from 'express-rate-limit';
 
 const router = Router();
 router.use(requireAuth);
@@ -266,6 +268,19 @@ router.get('/meta', async (_req, res) => {
 });
 
 /** Șoferii activi, pentru atribuire (doar biroul). */
+/** Sugestii de adrese pentru Pickup / Delivery / Warehouse (registrul oficial al SUA + OpenStreetMap). */
+const geocodeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false });
+router.get('/geocode', geocodeLimiter, async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
+    if (q.length < 3) return res.json({ results: [] });
+    try {
+        res.json({ results: await searchAddresses(q) });
+    } catch (err) {
+        console.warn(`[inventory] Căutarea de adrese a eșuat: ${err.message}`);
+        res.status(503).json({ error: 'Address search is unavailable right now. You can type the address.' });
+    }
+});
+
 router.get('/drivers', async (req, res) => {
     if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
     const [rows] = await pool.query("SELECT id, full_name, phone FROM users WHERE role = 'driver' AND active = 1 ORDER BY full_name");

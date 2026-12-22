@@ -1,14 +1,16 @@
 // Toate cererile către API trec pe aici (cookie-ul de sesiune pleacă automat, același domeniu).
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, signal } = {}) {
     let res;
     try {
         res = await fetch(`/api${path}`, {
             method,
             credentials: 'same-origin',
             headers: body ? { 'Content-Type': 'application/json' } : undefined,
-            body: body ? JSON.stringify(body) : undefined
+            body: body ? JSON.stringify(body) : undefined,
+            signal
         });
-    } catch {
+    } catch (e) {
+        if (e?.name === 'AbortError') throw e;
         throw new Error('No connection. Check your internet and try again.');
     }
     const data = await res.json().catch(() => ({}));
@@ -58,6 +60,7 @@ export const api = {
     jobs: (params = {}) => request(`/jobs?${new URLSearchParams(params)}`),
     job: (id) => request(`/jobs/${id}`),
     jobHistory: (id) => request(`/jobs/${id}/history`),
+    geocode: (q, signal) => request(`/jobs/geocode?q=${encodeURIComponent(q)}`, { signal }),
     createJob: (data) => request('/jobs', { method: 'POST', body: data }),
     updateJob: (id, data) => request(`/jobs/${id}`, { method: 'PUT', body: data }),
     setJobStatus: (id, status) => request(`/jobs/${id}/status`, { method: 'POST', body: { status } }),

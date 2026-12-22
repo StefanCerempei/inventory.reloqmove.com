@@ -1,0 +1,10 @@
+/* Câmpul de adresă cu sugestii */
+.addr { position: relative; }
+.addr > input { width: 100%; }
+.addr-spin { position: absolute; right: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border: 2px solid var(--line-strong); border-top-color: var(--accent, #de2f27); border-radius: 50%; animation: addr-spin 0.7s linear infinite; }
+@keyframes addr-spin { to { transform: rotate(360deg); } }
+.addr-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line-strong); border-radius: var(--r-md, 12px); background: var(--panel); box-shadow: 0 16px 34px -16px rgba(0, 0, 0, 0.75); max-height: 300px; overflow-y: auto; }
+.addr-list button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.addr-list button:hover, .addr-list button.on { background: var(--surface); }
+.addr-list strong { font-size: 14.5px; font-weight: 600; }
+.addr-list small { font-size: 12.5px; color: var(--muted); }

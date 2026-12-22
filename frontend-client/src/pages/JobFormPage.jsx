@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import AddressInput from '../components/AddressInput';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -197,11 +198,11 @@ const JobFormPage = () => {
                     <h2>Move</h2>
                     <label className="field">
                         <span>Pickup address</span>
-                        <input value={form.pickupAddress} onChange={set('pickupAddress')} autoComplete="off" />
+                        <AddressInput value={form.pickupAddress} onChange={set('pickupAddress')} />
                     </label>
                     <label className="field">
                         <span>Delivery address</span>
-                        <input value={form.deliveryAddress} onChange={set('deliveryAddress')} autoComplete="off" />
+                        <AddressInput value={form.deliveryAddress} onChange={set('deliveryAddress')} />
                     </label>
                     <label className="field">
                         <span>Move date</span>
@@ -257,7 +258,7 @@ const JobFormPage = () => {
                             </div>
                             <label className="field">
                                 <span>Address</span>
-                                <input value={form.warehouseAddress} onChange={set('warehouseAddress')} autoComplete="off" />
+                                <AddressInput value={form.warehouseAddress} onChange={set('warehouseAddress')} />
                             </label>
                             </>
                             )}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import AddressInput from '../components/AddressInput';
 import { Link, useParams } from 'react-router-dom';
 import { api, bingoPdfUrl, damagePhotoUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -237,7 +238,7 @@ const WarehouseCard = ({ job, onSaved }) => {
             </div>
             <label className="field">
                 <span>Address</span>
-                <input value={f.warehouseAddress} onChange={set('warehouseAddress')} autoComplete="off" />
+                <AddressInput value={f.warehouseAddress} onChange={set('warehouseAddress')} />
             </label>
             {error && <p className="form-error">{error}</p>}
             <div className="row">
