@@ -25,6 +25,7 @@ import { getSettings } from '../settings.js';
 import { ensureToken, customerUrl, esc } from '../alerts.js';
 import { inventoryPdfFor, stagePdfFor } from '../documents.js';
 import { layout, sendMail, mailEnabled } from '../mailer.js';
+import { changedFields, jobHistory, notifyAssignedDrivers } from '../jobHistory.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -427,6 +428,28 @@ async function cleanTeam(team) {
     return list;
 }
 
+/** Numele șoferilor (pentru istoric). */
+async function namesOf(ids) {
+    if (!ids.length) return [];
+    const [rows] = await pool.query('SELECT id, full_name FROM users WHERE id IN (?)', [ids]);
+    return ids.map((id) => rows.find((r) => r.id === id)?.full_name || `#${id}`);
+}
+
+/** După salvarea echipei: istoric + email către șoferii nou adăugați (fără cel care a făcut schimbarea). */
+async function afterTeamChange(req, jobRow, beforeIds, afterIds) {
+    const added = afterIds.filter((id) => !beforeIds.includes(id));
+    const removed = beforeIds.filter((id) => !afterIds.includes(id));
+    if (!added.length && !removed.length) return;
+    await audit(req.user.id, 'team_changed', 'job', jobRow.id, { added: await namesOf(added), removed: await namesOf(removed) });
+    const toNotify = added.filter((id) => id !== req.user.id);
+    try {
+        const sent = await notifyAssignedDrivers(jobRow, toNotify, req.user.fullName || req.user.full_name);
+        if (sent.length) await audit(req.user.id, 'driver_notified', 'job', jobRow.id, { names: sent });
+    } catch (err) {
+        console.error(`[inventory] Emailul către șofer nu a plecat: ${err.message}`);
+    }
+}
+
 async function saveTeam(conn, jobId, team) {
     await conn.query('DELETE FROM job_drivers WHERE job_id = ?', [jobId]);
     if (team.length) await conn.query('INSERT INTO job_drivers (job_id, user_id, is_lead) VALUES ?', [team.map((t) => [jobId, t.id, t.lead ? 1 : 0])]);
@@ -489,6 +512,7 @@ router.post('/', async (req, res) => {
         await conn.commit();
         await audit(req.user.id, 'job_created', 'job', jobId, { requestNo: d.requestNo, customer: d.customerName });
         const [[row]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [jobId]);
+        if (isOffice(req.user)) await afterTeamChange(req, row, [], team.map((t) => t.id));
         res.status(201).json({ job: await fullJob(row) });
     } catch (err) {
         await conn.rollback().catch(() => {});
@@ -502,6 +526,14 @@ router.get('/:id', async (req, res) => {
     const row = await loadJob(req, res);
     if (!row) return;
     res.json({ job: await fullJob(row), canManage: isOffice(req.user) });
+});
+
+/** Istoricul jobului: cine a făcut ce și când (doar biroul). */
+router.get('/:id/history', async (req, res) => {
+    if (!isOffice(req.user)) return res.status(403).json({ error: 'Office access only.' });
+    const row = await loadJob(req, res);
+    if (!row) return;
+    res.json({ history: await jobHistory(row.id) });
 });
 
 router.put('/:id', async (req, res) => {
@@ -522,6 +554,9 @@ router.put('/:id', async (req, res) => {
         if (started.n > 0) return res.status(409).json({ error: 'Storage in Transit can no longer change: a verification stage has already started.' });
     }
 
+    const [teamRows] = await pool.query('SELECT user_id FROM job_drivers WHERE job_id = ?', [row.id]);
+    const teamBefore = teamRows.map((r) => r.user_id);
+    let teamAfter = teamBefore;
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
@@ -538,7 +573,11 @@ router.put('/:id', async (req, res) => {
             await createStages(conn, row.id, d.storageInTransit);
         }
         // Doar biroul schimbă echipa
-        if (isOffice(req.user) && d.team) await saveTeam(conn, row.id, await cleanTeam(d.team));
+        if (isOffice(req.user) && d.team) {
+            const team = await cleanTeam(d.team);
+            await saveTeam(conn, row.id, team);
+            teamAfter = team.map((t) => t.id);
+        }
         await conn.commit();
     } catch (err) {
         await conn.rollback().catch(() => {});
@@ -546,8 +585,10 @@ router.put('/:id', async (req, res) => {
     } finally {
         conn.release();
     }
-    await audit(req.user.id, 'job_updated', 'job', row.id, storageChanged ? { storageInTransit: d.storageInTransit } : null);
     const [[fresh]] = await pool.query(`SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = ?`, [row.id]);
+    const fields = changedFields(row, fresh);
+    if (fields.length) await audit(req.user.id, 'job_updated', 'job', row.id, { fields });
+    await afterTeamChange(req, fresh, teamBefore, teamAfter);
     res.json({ job: await fullJob(fresh) });
 });
 

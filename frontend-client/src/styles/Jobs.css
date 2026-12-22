@@ -234,3 +234,14 @@ html, body { overflow-x: hidden; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.7); transform: translateX(-50%); animation: toast-in 0.2s ease-out; }
 .toast button { padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent-soft, rgba(222, 47, 39, 0.15)); color: var(--accent, #de2f27); font: inherit; font-weight: 700; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* Istoricul jobului */
+.history-toggle { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.history-toggle h2 { margin: 0; }
+.history { display: flex; flex-direction: column; gap: 0; margin: 14px 0 10px; padding: 0; list-style: none; }
+.history li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 12px 18px; border-left: 2px solid var(--line); margin-left: 4px; }
+.history li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.history li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--line-strong); }
+.history li:first-child::before { border-color: var(--accent, #de2f27); }
+.history-text { font-size: 14px; color: var(--text); }
+.history-meta { font-size: 12.5px; color: var(--muted); }

@@ -57,6 +57,7 @@ export const api = {
     jobDrivers: () => request('/jobs/drivers'),
     jobs: (params = {}) => request(`/jobs?${new URLSearchParams(params)}`),
     job: (id) => request(`/jobs/${id}`),
+    jobHistory: (id) => request(`/jobs/${id}/history`),
     createJob: (data) => request('/jobs', { method: 'POST', body: data }),
     updateJob: (id, data) => request(`/jobs/${id}`, { method: 'PUT', body: data }),
     setJobStatus: (id, status) => request(`/jobs/${id}/status`, { method: 'POST', body: { status } }),

@@ -6,6 +6,7 @@ import ItemSheet from '../components/ItemSheet';
 import { ScanSticker } from '../components/QrScanner';
 import MaterialsCard from '../components/MaterialsCard';
 import SendLink from '../components/SendLink';
+import JobHistory from '../components/JobHistory';
 import '../styles/Jobs.css';
 import '../styles/Stage.css';
 
@@ -369,6 +370,8 @@ const JobPage = () => {
                             </ul>
                         )}
                     </div>
+
+                    {canManage && <JobHistory jobId={job.id} version={job} />}
                 </aside>
             </div>
 
