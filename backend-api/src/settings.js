@@ -7,6 +7,7 @@ export const SETTING_DEFAULTS = {
     yelpReviewUrl: '',
     alertEmails: '', // gol = emailul administratorului
     linkDays: '30', // câte zile după livrare rămâne valabil linkul clientului
+    retentionYears: '3', // după câți ani se șterg joburile terminate / arhivate (0 = niciodată)
     pickupAgreement: PICKUP_AGREEMENT,
     deliveryAgreement: DELIVERY_AGREEMENT
 };

@@ -87,6 +87,26 @@ const SettingsPage = () => {
                     </label>
                 </div>
 
+                <div className="card">
+                    <h2>Data &amp; backup</h2>
+                    <p className="muted">
+                        Finished and archived jobs older than this are deleted for good, with their photos and signatures. Active jobs are never deleted.
+                    </p>
+                    <div className="settings-grid">
+                        <label className="field">
+                            <span>Keep finished jobs (years, 0 = forever)</span>
+                            <input type="number" min="0" max="20" value={form.retentionYears} onChange={set('retentionYears')} required />
+                        </label>
+                        <div className="field">
+                            <span>Backup</span>
+                            <a className="btn ghost" href="/api/backup" download>
+                                Download backup (.sql)
+                            </a>
+                            <small className="muted">The whole database, photos and signatures included. Import it in phpMyAdmin to restore.</small>
+                        </div>
+                    </div>
+                </div>
+
                 <div className="settings-save">
                     {error && <p className="form-error">{error}</p>}
                     {saved && <p className="form-success">Settings saved.</p>}
