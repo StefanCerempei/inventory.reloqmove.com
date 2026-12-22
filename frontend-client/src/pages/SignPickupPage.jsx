@@ -130,6 +130,11 @@ const SignPickupPage = () => {
                     <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
                     <span>I agree with this inventory ({job.totals.items} items).</span>
                 </label>
+                <p className="muted small">
+                    See our{' '}
+                    <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and{' '}
+                    <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a>.
+                </p>
                 <label className="field">
                     <span>Customer name</span>
                     <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />

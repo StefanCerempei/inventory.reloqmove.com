@@ -119,6 +119,9 @@ const LoginPage = () => {
                     Forgot your password?
                 </Link>
                 {mode === 'driver' && <p className="auth-hint">Logging in with a phone number? Ask the office to reset your password.</p>}
+                <p className="auth-hint">
+                    <Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link>
+                </p>
             </div>
         </div>
     );

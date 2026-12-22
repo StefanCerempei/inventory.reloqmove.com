@@ -16,6 +16,7 @@ import ProfilePage from './pages/ProfilePage';
 import CustomerPage from './pages/CustomerPage';
 import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
+import LegalPage from './pages/LegalPage';
 import './App.css';
 
 /** Pagină protejată: doar pentru rolurile date; altfel la login / la pagina rolului. */
@@ -45,6 +46,8 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/c/:token" element={<CustomerPage />} />
+                <Route path="/terms" element={<LegalPage kind="terms" />} />
+                <Route path="/privacy" element={<LegalPage kind="privacy" />} />
 
                 <Route path="/jobs" element={<Protected><JobsPage /></Protected>} />
                 <Route path="/jobs/new" element={<Protected><JobFormPage /></Protected>} />

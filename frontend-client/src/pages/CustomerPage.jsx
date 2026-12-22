@@ -269,6 +269,8 @@ const CustomerPage = () => {
                     <a href={company.web}>reloqmove.com</a> · <a href={telHref(company.phone)}>{company.phone}</a>
                     <br />
                     {company.name}
+                    <br />
+                    <a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a>
                 </footer>
             </main>
         </div>
