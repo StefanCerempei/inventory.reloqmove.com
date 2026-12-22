@@ -253,3 +253,5 @@ html, body { overflow-x: hidden; }
 .item-void:hover { border-color: var(--danger); color: var(--danger); }
 .item-void.restore { color: var(--text); }
 .item-void.restore:hover { border-color: var(--text); color: var(--text); }
+.item-material-row > span { color: var(--muted); }
+.item-material-row.on > span { color: var(--text); font-weight: 600; }

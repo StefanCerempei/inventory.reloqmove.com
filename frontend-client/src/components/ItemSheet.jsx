@@ -9,17 +9,6 @@ const MAX_PHOTOS = 3;
 
 const SIZES = ['S', 'M', 'L', 'XL'];
 
-// Cutiile pentru „Carton”: tipul ales se adună în Packing materials
-const BOXES = [
-    { key: 'box_small', label: 'Small' },
-    { key: 'box_medium', label: 'Medium' },
-    { key: 'box_large', label: 'Large' },
-    { key: 'box_wardrobe', label: 'Wardrobe' },
-    { key: 'box_picture', label: 'Picture' },
-    { key: 'box_tv', label: 'TV' }
-];
-const BOX_KEYS = BOXES.map((b) => b.key);
-
 /** Cutia potrivită obiectului: TV → TV Box, tablou / oglindă → Picture Box, haine → Wardrobe, altfel după mărime. */
 function suggestBox(name, size) {
     const n = String(name || '').toLowerCase();
@@ -125,11 +114,16 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
         setShowList(false);
     };
 
-    // Protecția aleasă propune materialele obiectului (se pot schimba mai jos)
-    const chooseWrap = (wrap) => setF((x) => (x.wrap === wrap ? x : { ...x, wrap, materials: materialsFor(wrap, x.name, x.size) }));
+    // Protecția aleasă adaugă materialul ei (1 pătură / cutia potrivită / 1 crating) dacă nu e deja trecut;
+    // toate materialele se pot schimba oricând mai jos cu − / +
+    const chooseWrap = (wrap) =>
+        setF((x) => {
+            if (x.wrap === wrap) return x;
+            const add = Object.fromEntries(Object.entries(materialsFor(wrap, x.name, x.size)).filter(([k]) => !(x.materials?.[k] > 0)));
+            return { ...x, wrap, materials: { ...x.materials, ...add } };
+        });
     const setMaterial = (key, n) => setF((x) => ({ ...x, materials: { ...x.materials, [key]: n } }));
-    const boxKey = BOX_KEYS.find((k) => f.materials?.[k] > 0) || null;
-    const pickBox = (key) => setF((x) => ({ ...x, materials: { [key]: (boxKey && x.materials[boxKey]) || 1 } }));
+    const materialCount = Object.values(f.materials || {}).reduce((n, v) => n + (Number(v) || 0), 0);
 
     const toggleCode = (code) =>
         setF((x) => ({ ...x, conditions: x.conditions.includes(code) ? x.conditions.filter((c) => c !== code) : [...x.conditions, code] }));
@@ -140,7 +134,7 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
         setBusy(true);
         setError('');
         try {
-            const materials = f.wrap ? Object.fromEntries(Object.entries(f.materials || {}).filter(([, n]) => n > 0)) : {};
+            const materials = Object.fromEntries(Object.entries(f.materials || {}).filter(([, n]) => n > 0));
             await onSave({ ...f, materials, stickerNo: Number(f.stickerNo), cf: Number(f.cf) || 0 }, addNext, pending.map((p) => p.blob));
             if (addNext) {
                 pending.forEach((p) => URL.revokeObjectURL(p.url));
@@ -364,41 +358,18 @@ const ItemSheet = ({ mode, meta, jobId, nextSticker, qr = false, photoIds = [], 
                         </label>
                     </div>
 
-                    {f.wrap && (
-                        <div className="item-materials">
-                            <span className="item-materials-title">Packing materials for this item</span>
-                            {f.wrap === 'blanket' && (
-                                <div className="item-material-row">
-                                    <span>Moving Blankets</span>
-                                    <Qty label="Moving Blankets" value={f.materials.blankets || 1} onChange={(n) => setMaterial('blankets', n)} />
-                                </div>
-                            )}
-                            {f.wrap === 'crate' && (
-                                <div className="item-material-row">
-                                    <span>Cardboard Crating</span>
-                                    <Qty label="Cardboard Crating" value={f.materials.crating || 1} onChange={(n) => setMaterial('crating', n)} />
-                                </div>
-                            )}
-                            {f.wrap === 'carton' && (
-                                <>
-                                    <div className="pills box-pills" role="radiogroup" aria-label="Box type">
-                                        {BOXES.map((b) => (
-                                            <button key={b.key} type="button" role="radio" aria-checked={boxKey === b.key} className={boxKey === b.key ? 'on' : ''} onClick={() => pickBox(b.key)}>
-                                                {b.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    {boxKey && (
-                                        <div className="item-material-row">
-                                            <span>{BOXES.find((b) => b.key === boxKey).label} Box</span>
-                                            <Qty label="Boxes" value={f.materials[boxKey] || 1} onChange={(n) => setMaterial(boxKey, n)} />
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                            <p className="muted small">Added to the job’s Packing materials when you save.</p>
-                        </div>
-                    )}
+                    <div className="item-materials">
+                        <span className="item-materials-title">
+                            Packing materials for this item{materialCount > 0 ? ` · ${materialCount}` : ''}
+                        </span>
+                        {meta.materials.map((m) => (
+                            <div key={m.key} className={`item-material-row ${f.materials?.[m.key] > 0 ? 'on' : ''}`}>
+                                <span>{m.label}</span>
+                                <Qty label={m.label} min={0} value={Number(f.materials?.[m.key]) || 0} onChange={(n) => setMaterial(m.key, n)} />
+                            </div>
+                        ))}
+                        <p className="muted small">Added to the job’s Packing materials when you save.</p>
+                    </div>
 
                     <label className="field">
                         <span>Notes</span>
