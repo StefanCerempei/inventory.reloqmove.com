@@ -100,3 +100,5 @@ a.photo-thumb { display: block; }
 .warehouse-card { margin-bottom: 14px; }
 .warehouse-card.needs { border-color: var(--accent); }
 .warehouse-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
+.check-card .check-all { align-self: flex-end; margin-top: 4px; }
+.recent-undo { margin-left: auto; flex: none; }

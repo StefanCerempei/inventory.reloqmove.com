@@ -347,8 +347,6 @@ const StagePage = () => {
 
     const { job, stage } = state;
     const done = stage.status === 'done';
-    const checked = new Set(state.checkedIds);
-    const active = job.items.filter((i) => !i.voided);
     const pct = state.total ? Math.round((state.checkedCount / state.total) * 100) : 0;
     const qrJob = state.job.stickerType === 'qr';
     const complete = state.total > 0 && state.checkedCount === state.total;
@@ -439,37 +437,13 @@ const StagePage = () => {
                     <p className={`feedback ${feedback?.type || ''}`} aria-live="assertive">
                         {feedback ? feedback.text : qrJob ? 'Scan each sticker as the item comes off / onto the truck.' : 'Type each sticker number as the item comes off / onto the truck.'}
                     </p>
-                </div>
-            )}
-
-            <div className="card">
-                <div className="card-head">
-                    <h2>Stickers</h2>
-                    {open && !complete && (
-                        <button type="button" className="btn ghost small" onClick={checkAll}>
+                    {!complete && (
+                        <button type="button" className="btn ghost small check-all" onClick={checkAll}>
                             Check All
                         </button>
                     )}
                 </div>
-                <div className="bingo-board">
-                    {active.map((i) => {
-                        const on = checked.has(i.id);
-                        return (
-                            <button
-                                key={i.id}
-                                type="button"
-                                className={on ? 'on' : ''}
-                                title={i.name}
-                                disabled={!open}
-                                onClick={() => (on ? uncheck(i.stickerNo) : check(i.stickerNo, 'manual'))}
-                            >
-                                {i.stickerNo}
-                            </button>
-                        );
-                    })}
-                </div>
-                {open && <p className="muted small">Tap a number to check it; tap a green one to undo.</p>}
-            </div>
+            )}
 
             {state.recent.length > 0 && (
                 <div className="card">
@@ -484,6 +458,11 @@ const StagePage = () => {
                                         {r.method === 'scan' ? 'Scanned' : r.method === 'all' ? 'Check All' : 'Typed'} · {r.by} · {fmtTime(r.at)}
                                     </span>
                                 </span>
+                                {open && (
+                                    <button type="button" className="btn ghost small recent-undo" onClick={() => uncheck(r.stickerNo)}>
+                                        Undo
+                                    </button>
+                                )}
                             </li>
                         ))}
                     </ul>
