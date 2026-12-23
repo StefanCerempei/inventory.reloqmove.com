@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireOffice, formatPhone, audit } from '../auth.js';
 import { STAGES } from '../inventory.js';
+import { sqlToday } from '../localDate.js';
 
 const router = Router();
 router.use(requireOffice);
@@ -29,10 +30,10 @@ router.get('/', async (_req, res) => {
         pool.query(
             `SELECT
                 SUM(status = 'open') AS active,
-                SUM(status <> 'archived' AND move_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-                    AND move_date < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
-                SUM(status = 'open' AND move_date = CURDATE()) AS today,
-                SUM(status = 'completed' AND completed_at >= CURDATE() - INTERVAL 6 DAY) AS done_week
+                SUM(status <> 'archived' AND move_date >= DATE_FORMAT(${sqlToday()}, '%Y-%m-01')
+                    AND move_date < DATE_FORMAT(${sqlToday()}, '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
+                SUM(status = 'open' AND move_date = ${sqlToday()}) AS today,
+                SUM(status = 'completed' AND completed_at >= ${sqlToday()} - INTERVAL 6 DAY) AS done_week
                FROM jobs`
         ),
         // Mutările de azi și din următoarele 7 zile (încă deschise)
@@ -42,7 +43,7 @@ router.get('/', async (_req, res) => {
                     (SELECT s.kind FROM job_stages s WHERE s.id = ${CURRENT}) AS stage_kind,
                     (SELECT s.status FROM job_stages s WHERE s.id = ${CURRENT}) AS stage_status
                FROM jobs j
-              WHERE j.status = 'open' AND j.move_date BETWEEN CURDATE() AND CURDATE() + INTERVAL 7 DAY
+              WHERE j.status = 'open' AND j.move_date BETWEEN ${sqlToday()} AND ${sqlToday()} + INTERVAL 7 DAY
               ORDER BY j.move_date, j.id
               LIMIT 12`
         ),
@@ -61,7 +62,7 @@ router.get('/', async (_req, res) => {
                     (SELECT COUNT(*) FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id WHERE jd.user_id = u.id AND j.status = 'open') AS open_jobs,
                     (SELECT JSON_OBJECT('id', j.id, 'requestNo', j.request_no, 'customerName', j.customer_name)
                        FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id
-                      WHERE jd.user_id = u.id AND j.status = 'open' AND j.move_date = CURDATE() ORDER BY j.id LIMIT 1) AS today_job,
+                      WHERE jd.user_id = u.id AND j.status = 'open' AND j.move_date = ${sqlToday()} ORDER BY j.id LIMIT 1) AS today_job,
                     (SELECT JSON_OBJECT('id', j.id, 'requestNo', j.request_no, 'customerName', j.customer_name, 'kind', s.kind)
                        FROM job_drivers jd JOIN jobs j ON j.id = jd.job_id JOIN job_stages s ON s.job_id = j.id AND s.status = 'in_progress'
                       WHERE jd.user_id = u.id AND j.status = 'open' ORDER BY s.started_at DESC LIMIT 1) AS live_job

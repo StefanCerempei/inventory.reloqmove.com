@@ -4,6 +4,7 @@ import { pool } from '../db.js';
 import { requireOffice } from '../auth.js';
 import { formatPhone } from '../auth.js';
 import { SERVICE_TYPES, MOVE_TYPES, LBS_PER_CF } from '../inventory.js';
+import { localYmd } from '../localDate.js';
 
 const router = Router();
 router.use(requireOffice);
@@ -77,7 +78,7 @@ const csvCell = (v) => {
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // nu lăsăm Excel să execute formule din date
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const ymd = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+const ymd = (d) => (d ? localYmd(d) : ''); // data la Boston, nu UTC
 
 router.get('/jobs.csv', async (req, res) => {
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : '2000-01-01';

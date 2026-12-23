@@ -28,7 +28,8 @@ import { layout, sendMail, mailEnabled } from '../mailer.js';
 import { changedFields, jobHistory, notifyAssignedDrivers } from '../jobHistory.js';
 import { searchAddresses } from '../geocode.js';
 import { rateLimit } from 'express-rate-limit';
-import { notifyCustomer } from '../customerMail.js';
+import { notifyCustomer, MAX_ATTACH_BYTES } from '../customerMail.js';
+import { sqlToday } from '../localDate.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -294,8 +295,8 @@ router.get('/stats', async (req, res) => {
     const [[r]] = await pool.query(
         `SELECT
             SUM(status = 'open') AS active,
-            SUM(status <> 'archived' AND move_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-                AND move_date < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
+            SUM(status <> 'archived' AND move_date >= DATE_FORMAT(${sqlToday()}, '%Y-%m-01')
+                AND move_date < DATE_FORMAT(${sqlToday()}, '%Y-%m-01') + INTERVAL 1 MONTH) AS this_month,
             SUM(status = 'open' AND storage_in_transit = 1 AND EXISTS (
                 SELECT 1 FROM job_stages a WHERE a.job_id = jobs.id AND a.kind = 'warehouse_in' AND a.status = 'done')
                 AND NOT EXISTS (SELECT 1 FROM job_stages b WHERE b.job_id = jobs.id AND b.kind = 'warehouse_out' AND b.status = 'done')
@@ -938,12 +939,14 @@ router.post('/:id/send-link', async (req, res) => {
     if (!mailEnabled) return res.status(503).json({ error: 'Email is not set up yet. Send the link by SMS instead.' });
     const delivered = row.status === 'completed';
     const attachments = [];
-    const inv = await inventoryPdfFor(row);
+    const inv = await inventoryPdfFor(row, { withPhotos: false });
     attachments.push({ filename: inv.filename, content: inv.buffer });
     if (delivered) {
         const rep = await stagePdfFor(row, 'delivery');
         if (rep) attachments.push({ filename: rep.filename, content: rep.buffer });
     }
+    // Peste limita serverelor de email: doar linkul (PDF-urile sunt pe pagina clientului)
+    if (attachments.reduce((n, a) => n + a.content.length, 0) > MAX_ATTACH_BYTES) attachments.length = 0;
     const first = esc(row.customer_name.split(' ')[0]);
     const ok = await sendMail({
         to: email,

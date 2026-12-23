@@ -162,7 +162,7 @@ function openDoc(job, title) {
 const MATERIAL_SHORT = { blankets: 'blanket', box_small: 'small box', box_medium: 'medium box', box_large: 'large box', box_wardrobe: 'wardrobe box', box_picture: 'picture box', box_tv: 'TV box', crating: 'crating' };
 
 /** Construiește PDF-ul de inventar (Buffer). `images` = { pickup_customer: Buffer PNG, ... } */
-export async function buildInventoryPdf(job, images = {}, { url, agreement, photos = [] } = {}) {
+export async function buildInventoryPdf(job, images = {}, { url, agreement, photos = [], photoCount = photos.length } = {}) {
     const qr = await qrPng(url);
     const { doc, L, W, bottom, ensure, section, finish } = openDoc(job, 'Household Goods Inventory');
 
@@ -312,6 +312,14 @@ export async function buildInventoryPdf(job, images = {}, { url, agreement, phot
     if (photos.length) {
         section(`Item photos (${photos.length})`);
         photoGrid(doc, { L, W, ensure }, photos);
+    } else if (photoCount > 0) {
+        section(`Item photos (${photoCount})`);
+        doc.fillColor('#111827').font('Helvetica').fontSize(9).text(
+            `The ${photoCount} photo${photoCount > 1 ? 's' : ''} taken at pickup ${photoCount > 1 ? 'are' : 'is'} kept online${url ? `: ${url}` : '.'}`,
+            L,
+            doc.y,
+            { width: W, link: url || undefined }
+        );
     }
 
     // ---------- Acord și semnături ----------

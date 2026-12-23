@@ -8,8 +8,12 @@ import { ensureToken, customerUrl } from './alerts.js';
 
 const safe = (v) => String(v).replace(/[^A-Za-z0-9_-]+/g, '-');
 
-/** PDF-ul de inventar. `row` = rândul din `jobs`. */
-export async function inventoryPdfFor(row) {
+/**
+ * PDF-ul de inventar. `row` = rândul din `jobs`.
+ * `withPhotos: false` = pentru email: fără poze (un job mare ar face zeci de MB, peste limita serverului de email);
+ * PDF-ul spune câte poze sunt și unde se văd online.
+ */
+export async function inventoryPdfFor(row, { withPhotos = true } = {}) {
     const job = await fullJob(row);
     const [sigRows] = await pool.query('SELECT kind, image FROM job_signatures WHERE job_id = ?', [row.id]);
     const images = Object.fromEntries(sigRows.map((r) => [r.kind, r.image]));
@@ -20,7 +24,12 @@ export async function inventoryPdfFor(row) {
         if (it.voided) continue;
         for (const p of photoRows.filter((r) => r.item_id === it.id)) photos.push({ data: p.data, caption: `#${it.stickerNo} ${it.name}` });
     }
-    const buffer = await buildInventoryPdf(job, images, { url: customerUrl(await ensureToken(row.id)), agreement: settings.pickupAgreement, photos });
+    const buffer = await buildInventoryPdf(job, images, {
+        url: customerUrl(await ensureToken(row.id)),
+        agreement: settings.pickupAgreement,
+        photos: withPhotos ? photos : [],
+        photoCount: photos.length
+    });
     return { buffer, filename: `RELOQ-Inventory-${safe(job.requestNo)}.pdf` };
 }
 

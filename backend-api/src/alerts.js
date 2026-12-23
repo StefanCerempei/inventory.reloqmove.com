@@ -24,6 +24,8 @@ export async function alertOffice({ subject, title, intro, jobId, attachments })
     try {
         const to = await alertRecipients();
         if (!to.length) return false;
+        // Peste ~15 MB serverul de email ar refuza mesajul: trimitem alerta fără atașament (PDF-ul e în aplicație)
+        if (attachments && attachments.reduce((n, a) => n + (a.content?.length || 0), 0) > 15 * 1024 * 1024) attachments = undefined;
         return await sendMail({
             to,
             subject,

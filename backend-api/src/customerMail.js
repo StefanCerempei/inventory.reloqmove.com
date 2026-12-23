@@ -15,6 +15,7 @@ export const CUSTOMER_STEPS = {
 };
 
 const PHONE = '(508) 816-7230';
+export const MAX_ATTACH_BYTES = 15 * 1024 * 1024;
 
 /** Textul fiecărui pas. `storage` = jobul trece prin depozit. */
 function content(step, row, storage) {
@@ -80,9 +81,12 @@ export async function notifyCustomer(jobId, step, userId = null) {
                 const rep = await stagePdfFor(row, 'delivery').catch(() => null);
                 if (rep) attachments.push({ filename: rep.filename, content: rep.buffer });
             }
-            const inv = await inventoryPdfFor(row).catch(() => null);
+            const inv = await inventoryPdfFor(row, { withPhotos: false }).catch(() => null);
             if (inv) attachments.push({ filename: inv.filename, content: inv.buffer });
         }
+        // Serverele de email refuză mesajele mari (~20–25 MB): peste limită trimitem doar linkul
+        const size = attachments.reduce((n, a) => n + a.content.length, 0);
+        if (size > MAX_ATTACH_BYTES) attachments.length = 0;
         const ok = await sendMail({
             to: email,
             subject: c.subject,
