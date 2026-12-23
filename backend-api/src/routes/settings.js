@@ -15,6 +15,7 @@ const settingsSchema = z.object({
     yelpReviewUrl: url,
     alertEmails: z.string().trim().max(1000),
     linkDays: z.coerce.number().int().min(1).max(3650),
+    customerEmails: z.enum(['0', '1']).default('1'),
     retentionYears: z.coerce.number().int().min(0).max(20).default(3),
     pickupAgreement: z.string().trim().min(20).max(3000),
     deliveryAgreement: z.string().trim().min(20).max(3000)

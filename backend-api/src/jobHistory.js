@@ -3,6 +3,7 @@ import { pool } from './db.js';
 import { config } from './config.js';
 import { sendMail, layout, esc, mailEnabled } from './mailer.js';
 import { STAGES } from './inventory.js';
+import { CUSTOMER_STEPS } from './customerMail.js';
 
 /** Câmpurile urmărite la editarea jobului: coloana din baza de date → eticheta din istoric. */
 export const TRACKED_FIELDS = {
@@ -74,6 +75,8 @@ function describe(action, d) {
             return `Pickup inventory signed${d?.customer ? ` by ${d.customer}` : ''}`;
         case 'link_sent_sms':
             return 'Sent the customer link by text';
+        case 'customer_emailed':
+            return `Emailed the customer: ${CUSTOMER_STEPS[d?.step] || 'update'}${d?.email ? ` (${d.email})` : ''}`;
         case 'link_sent_email':
             return `Emailed the customer link${d?.email ? ` to ${d.email}` : ''}`;
         case 'stage_uncheck':

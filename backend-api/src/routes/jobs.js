@@ -28,6 +28,7 @@ import { layout, sendMail, mailEnabled } from '../mailer.js';
 import { changedFields, jobHistory, notifyAssignedDrivers } from '../jobHistory.js';
 import { searchAddresses } from '../geocode.js';
 import { rateLimit } from 'express-rate-limit';
+import { notifyCustomer } from '../customerMail.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -882,6 +883,7 @@ router.post('/:id/sign-pickup', async (req, res) => {
     }
     await audit(req.user.id, 'pickup_signed', 'job', row.id, { customer: d.customerName, carrier: d.carrierName });
     res.json({ job: await fullJob(row) });
+    notifyCustomer(row.id, 'pickup', req.user.id);
 });
 
 router.get('/:id/signatures/:kind', async (req, res) => {

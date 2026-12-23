@@ -60,6 +60,25 @@ const SettingsPage = () => {
                 </div>
 
                 <div className="card">
+                    <h2>Customer updates</h2>
+                    <p className="muted">
+                        When the job has the customer's email, they get an email at each step: items loaded (with the signed inventory), in storage, out of
+                        storage, and delivered (with the delivery report).
+                    </p>
+                    <label className="check-line">
+                        <input
+                            type="checkbox"
+                            checked={form.customerEmails !== '0'}
+                            onChange={(e) => {
+                                setSaved(false);
+                                setForm((f) => ({ ...f, customerEmails: e.target.checked ? '1' : '0' }));
+                            }}
+                        />
+                        <span>Email the customer at each step</span>
+                    </label>
+                </div>
+
+                <div className="card">
                     <h2>Office alerts</h2>
                     <p className="muted">Emails for completed jobs and negative feedback. Empty = all active admins.</p>
                     <div className="settings-grid">

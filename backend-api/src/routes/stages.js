@@ -10,6 +10,7 @@ import { STAGES, HANDOVER } from '../inventory.js';
 import { getSettings } from '../settings.js';
 import { alertOffice, ensureToken, customerUrl, esc } from '../alerts.js';
 import { stagePdfFor } from '../documents.js';
+import { notifyCustomer } from '../customerMail.js';
 import { detectImage, rawImageBody, parseSignature } from '../media.js';
 
 const router = Router();
@@ -462,6 +463,7 @@ async function finishDelivery(ctx, req, res) {
     ctx.stage.status = 'done';
     const fresh = await stageState(ctx);
     res.json({ state: fresh });
+    notifyCustomer(row.id, 'delivery', req.user.id);
 
     // Alerta pentru birou (după răspuns, ca șoferul să nu aștepte emailul)
     const damages = fresh.damages.filter((x) => x.kind === 'damage').length;
@@ -551,6 +553,7 @@ router.post('/:id/stages/:kind/complete', async (req, res) => {
     ctx.row = row;
     ctx.stage.status = 'done';
     res.json({ state: await stageState(ctx) });
+    notifyCustomer(row.id, ctx.stage.kind, req.user.id);
 });
 
 router.get('/:id/stages/:kind/signoff/:side', async (req, res) => {
